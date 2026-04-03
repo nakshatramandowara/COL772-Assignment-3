@@ -121,23 +121,15 @@ class QwenClassifier(nn.Module):
         input_ids = batch["input_ids"]
         attention_mask = batch["attention_mask"]
 
-        # 1. Get base embeddings (detached so we don't train them here)
         sentence_embeds = self.base_model.get_input_embeddings()(input_ids).detach()
 
-        # 2. Compile-friendly embedding injection!
-        # Clamp indices so old tokens become 0 (preventing out-of-bounds errors in new_embeds)
-        local_indices = torch.clamp(input_ids - self.og_vocab_size, min=0)
-        
-        # Get the new embeddings for ALL tokens (we will only keep the ones we need)
-        all_new_embeds = self.new_embeds(local_indices).to(sentence_embeds.dtype)
+        is_new_token = (input_ids >= self.og_vocab_size)
+        local_indices = input_ids[is_new_token] - self.og_vocab_size
+        to_learn_embeds = self.new_embeds(local_indices)
 
-        # Create a mask shaped (batch_size, seq_len, 1) so it broadcasts across the hidden dimension
-        is_new_token_mask = (input_ids >= self.og_vocab_size).unsqueeze(-1)
+        sentence_embeds = sentence_embeds.clone()
+        sentence_embeds[is_new_token] = to_learn_embeds.to(sentence_embeds.dtype)
 
-        # Cleanly merge them: if it's a new token, use all_new_embeds, otherwise use base sentence_embeds
-        sentence_embeds = torch.where(is_new_token_mask, all_new_embeds, sentence_embeds)
-
-        # 3. Pass through the base model
         outputs = self.base_model(
             inputs_embeds=sentence_embeds,
             attention_mask=attention_mask,
@@ -145,7 +137,6 @@ class QwenClassifier(nn.Module):
         )
         hidden_states = outputs.hidden_states[-1]
 
-        # 4. Pooling
         batch_indices = torch.arange(hidden_states.size(0), device=hidden_states.device)
         em2_vectors = hidden_states[batch_indices, batch["em2_close_position"]]
         end_vectors = hidden_states[batch_indices, batch["end_position"]]
@@ -186,12 +177,6 @@ clf = QwenClassifier(
 #     print(f"Using {torch.cuda.device_count()} GPUs")
 #     clf = nn.DataParallel(clf)
 clf = clf.to(device)
-clf = clf.to(device)
-
-
-import torch._dynamo
-torch._dynamo.config.suppress_errors = True # Helps avoid crashes on complex graphs
-clf = torch.compile(clf)
 
 
 optimizer = AdamW([
