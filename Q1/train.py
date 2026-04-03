@@ -138,7 +138,7 @@ train_data = load_jsonl(args.train_path)
 val_data = load_jsonl(args.val_path)
 print(f"Loaded {len(train_data)} training examples.")
 print(f"Loaded {len(val_data)} validation examples.")
-label2id = json.load(args.label2id_path)
+label2id = json.load(open(args.label2id_path, "r"))
 
 train_dataset = REDataset(train_data, tokenizer, label2id, max_length=max_length)
 val_dataset = REDataset(val_data, tokenizer, label2id, max_length=max_length)
