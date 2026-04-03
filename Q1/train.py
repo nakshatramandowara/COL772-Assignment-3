@@ -222,7 +222,8 @@ def run_epoch(clf, loader, optimizer=None, scheduler=None):
         total_loss += loss.item()
         correct += (logits.argmax(dim=-1) == batch["labels"]).sum().item()
         total += batch["labels"].size(0)
-
+        if step % 100 == 0:
+            print(f"  {'Train' if is_training else 'Val'} step {step}/{len(loader)} — loss: {loss.item():.4f}")
     return total_loss / len(loader), correct / total
 
 
