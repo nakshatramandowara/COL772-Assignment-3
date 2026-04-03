@@ -38,10 +38,17 @@ special_tokens = {"additional_special_tokens": ["[EM1]", "[/EM1]", "[EM2]", "[/E
 tokenizer.add_special_tokens(special_tokens)
 model.resize_token_embeddings(len(tokenizer))
 
+lora_layers = 8
+num_layers=28
+target_modules = []
+for i in range(num_layers - lora_layers, num_layers):
+    target_modules.append(f"model.layers.{i}.self_attn.q_proj")
+    target_modules.append(f"model.layers.{i}.self_attn.v_proj")
+
 lora_config = LoraConfig(
     r=16,
     lora_alpha=32,
-    target_modules=["q_proj", "v_proj"],
+    target_modules=target_modules,
     lora_dropout=0.05,
     bias="none",
     task_type="CAUSAL_LM",
