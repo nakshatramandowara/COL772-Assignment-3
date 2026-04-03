@@ -9,7 +9,10 @@ import argparse
 import torch.nn.functional as F
 import json
 import os
+import unicodedata
 
+def strip_accents(s):
+    return unicodedata.normalize("NFKD", s)
 # ─── Config ───
 model_name = "Qwen/Qwen2.5-1.5B"
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -55,9 +58,9 @@ new_token_ids = tokenizer.convert_tokens_to_ids(
 
 # ─── Data ───
 def add_entity_markers(data_point):
-    text = data_point["sentText"]
-    entity_1 = data_point["relationMentions"][0]["em1Text"]
-    entity_2 = data_point["relationMentions"][0]["em2Text"]
+    text = strip_accents(data_point["sentText"])
+    entity_1 = strip_accents(data_point["relationMentions"][0]["em1Text"])
+    entity_2 = strip_accents(data_point["relationMentions"][0]["em2Text"])
     placeholder = "§§ENT*ITY§§"
     # If one entity contains the other, replace the longer one first
     if entity_1 in entity_2:
