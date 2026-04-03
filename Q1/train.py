@@ -53,7 +53,6 @@ new_token_ids = tokenizer.convert_tokens_to_ids(
     ["[EM1]", "[/EM1]", "[EM2]", "[/EM2]", "<end_of_text>"]
 )
 
-
 # ─── Data ───
 def add_entity_markers(data_point):
     text = data_point["sentText"]
@@ -91,8 +90,6 @@ class REDataset(Dataset):
         self.max_length = max_length
         self.em2_close_id = tokenizer.convert_tokens_to_ids("[/EM2]")
         self.end_id = tokenizer.convert_tokens_to_ids("<end_of_text>")
-
-        
 
     def __len__(self):
         return len(self.examples)
@@ -175,10 +172,10 @@ clf = QwenClassifier(
     new_token_ids=new_token_ids,
 )
 
-# Multi-GPU if available
-if torch.cuda.device_count() > 1:
-    print(f"Using {torch.cuda.device_count()} GPUs")
-    clf = nn.DataParallel(clf)
+# # Multi-GPU if available
+# if torch.cuda.device_count() > 1:
+#     print(f"Using {torch.cuda.device_count()} GPUs")
+#     clf = nn.DataParallel(clf)
 clf = clf.to(device)
 
 # Access underlying module for param groups if wrapped in DataParallel
