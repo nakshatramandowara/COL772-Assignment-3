@@ -59,7 +59,7 @@ def add_entity_markers(data_point):
     entity_1 = data_point["relationMentions"][0]["em1Text"]
     entity_2 = data_point["relationMentions"][0]["em2Text"]
     if entity_1 in entity_2 or entity_2 in entity_1:
-        raise ValueError("Warning: Overlapping entities in text: '{entity_1}' and '{entity_2}'")
+        raise ValueError(f"Warning: Overlapping entities in text: '{entity_1}' and '{entity_2}'")
     text = text.replace(entity_1, f"[EM1]{entity_1}[/EM1]", 1)
     text = text.replace(entity_2, f"[EM2]{entity_2}[/EM2]", 1)
     text = text + "<end_of_text>"
