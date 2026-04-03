@@ -16,7 +16,7 @@ device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 # ─── Config (via Command Line Arguments) ───
 parser = argparse.ArgumentParser(description="Train Qwen with LoRA for Relation Extraction")
 
-parser.add_argument("--max_length", type=int, default=512, help="Maximum token length for sequences")
+parser.add_argument("--max_length", type=int, default=1024, help="Maximum token length for sequences")
 parser.add_argument("--batch_size", type=int, default=8, help="Training batch size")
 parser.add_argument("--num_epochs", type=int, default=5, help="Number of epochs to train")
 parser.add_argument("--train_path", type=str, default="en_sft_dataset/train.jsonl")
@@ -89,16 +89,41 @@ class REDataset(Dataset):
     def __len__(self):
         return len(self.examples)
 
+    # def __getitem__(self, idx):
+    #     ex = self.examples[idx]
+    #     marked_text = add_entity_markers(ex)
+    #     encoding = self.tokenizer(marked_text, truncation=True, max_length=self.max_length)
+
+    #     input_ids = encoding["input_ids"]
+    #     encoding["em2_close_position"] = input_ids.index(self.em2_close_id)
+    #     encoding["end_position"] = input_ids.index(self.end_id)
+    #     encoding["labels"] = self.label2id.get(ex["relationMentions"][0]["label"], 0)
+    #     return encoding
     def __getitem__(self, idx):
         ex = self.examples[idx]
         marked_text = add_entity_markers(ex)
         encoding = self.tokenizer(marked_text, truncation=True, max_length=self.max_length)
 
         input_ids = encoding["input_ids"]
+
+        if self.em2_close_id not in input_ids or self.end_id not in input_ids:
+            print(f"\n[DEBUG idx={idx}]")
+            print(f"  em1: {ex['relationMentions'][0]['em1Text']}")
+            print(f"  em2: {ex['relationMentions'][0]['em2Text']}")
+            print(f"  marked_text: {marked_text[:200]}")
+            print(f"  num tokens: {len(input_ids)}, max_length: {self.max_length}")
+            print(f"  em2_close_id={self.em2_close_id} in ids: {self.em2_close_id in input_ids}")
+            print(f"  end_id={self.end_id} in ids: {self.end_id in input_ids}")
+            # Decode back to see what the model actually sees
+            print(f"  decoded: {self.tokenizer.decode(input_ids[:50])}...")
+            print(f"  last 20 tokens decoded: {self.tokenizer.decode(input_ids[-20:])}")
+            raise ValueError(f"Marker token missing at idx={idx}")
+
         encoding["em2_close_position"] = input_ids.index(self.em2_close_id)
         encoding["end_position"] = input_ids.index(self.end_id)
         encoding["labels"] = self.label2id.get(ex["relationMentions"][0]["label"], 0)
-        return encoding
+        return encoding 
+        
 
 
 # ─── Model ───
