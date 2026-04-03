@@ -177,15 +177,19 @@ clf = QwenClassifier(
 #     print(f"Using {torch.cuda.device_count()} GPUs")
 #     clf = nn.DataParallel(clf)
 clf = clf.to(device)
+clf = clf.to(device)
 
-# Access underlying module for param groups if wrapped in DataParallel
-base_clf = clf.module if isinstance(clf, nn.DataParallel) else clf
+
+import torch._dynamo
+torch._dynamo.config.suppress_errors = True # Helps avoid crashes on complex graphs
+clf = torch.compile(clf)
+
 
 optimizer = AdamW([
-    {"params": base_clf.base_model.parameters(), "lr": 2e-4},
-    {"params": base_clf.new_embeds.parameters(), "lr": 1e-4},
-    {"params": base_clf.classifier.parameters(), "lr": 1e-3},
-], weight_decay=0.01)
+    {"params": clf.base_model.parameters(), "lr": 2e-4},
+    {"params": clf.new_embeds.parameters(), "lr": 1e-4},
+    {"params": clf.classifier.parameters(), "lr": 1e-3},
+], weight_decay=0.01,fused=True)
 
 scheduler = CosineAnnealingLR(optimizer, T_max=args.num_epochs * len(train_loader))
 scaler = GradScaler()
