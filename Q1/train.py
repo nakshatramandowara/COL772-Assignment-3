@@ -20,7 +20,7 @@ parser.add_argument("--max_length", type=int, default=512, help="Maximum token l
 parser.add_argument("--batch_size", type=int, default=8, help="Training batch size")
 parser.add_argument("--num_epochs", type=int, default=5, help="Number of epochs to train")
 parser.add_argument("--train_path", type=str, default="en_sft_dataset/train.jsonl")
-parser.add_argument("--val_path", type=str, default="en_sft_dataset/val.jsonl")
+parser.add_argument("--val_path", type=str, default="en_sft_dataset/valid.jsonl")
 parser.add_argument("--label2id_path", type=str, default="en_sft_dataset/label2id.json")
 parser.add_argument("--output_path", type=str, default="output", help="Path to save the best model checkpoint")
 # Parse the arguments
