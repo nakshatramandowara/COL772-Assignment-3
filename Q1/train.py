@@ -12,7 +12,8 @@ import os
 import unicodedata
 
 def strip_accents(s):
-    return unicodedata.normalize("NFKD", s)
+    return "".join([c for c in unicodedata.normalize("NFKD", s) if not unicodedata.combining(c)])
+
 # ─── Config ───
 model_name = "Qwen/Qwen2.5-1.5B"
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
