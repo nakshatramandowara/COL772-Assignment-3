@@ -147,6 +147,7 @@ hindi_train_data, hindi_val_data = split_data(hindi_train_data)
 kannada_train_data, kannada_val_data = split_data(kannada_train_data)
 
 train_dataset = REDataset(train_data, tokenizer, label2id, max_length=args.max_length, name="en_train")
+train_dataset.data.sort(key=lambda x: len(x["input_ids"]))
 val_dataset = REDataset(val_data, tokenizer, label2id, max_length=args.max_length, name="en_val")
 hindi_train_dataset = REDataset(hindi_train_data, tokenizer, label2id, max_length=args.hindi_max_length, label_map=hindi_label_map, name="hi_train")
 kannada_train_dataset = REDataset(kannada_train_data, tokenizer, label2id, max_length=args.kannada_max_length, label_map=kannada_label_map, name="kn_train")
