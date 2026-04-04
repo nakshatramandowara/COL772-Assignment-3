@@ -109,14 +109,18 @@ class REDataset(Dataset):
         self.end_id = tokenizer.convert_tokens_to_ids("<end_of_text>")
         items = [(ex, j) for ex in examples for j in range(len(ex["relationMentions"]))]
         self.data=[]
-        for ex, j in items:
-            marked_text = add_entity_markers(ex, j)
-            encoding = tokenizer(marked_text, truncation=True, max_length=max_length)
-            input_ids = encoding["input_ids"]
-            encoding["em2_close_position"] = input_ids.index(self.em2_close_id)
-            encoding["end_position"] = input_ids.index(self.end_id)
-            encoding["labels"] = label2id[ex["relationMentions"][j]["label"]]
-            self.data.append(encoding)
+        marked_texts=[add_entity_markers(ex, j) for ex, j in items]
+        labels = [label2id[ex["relationMentions"][j]["label"]] for ex, j in items]
+        encodings = tokenizer(marked_texts, truncation=True, max_length=max_length, padding=False)
+    
+        for i in range(len(marked_texts)):
+            input_ids = encodings["input_ids"][i]
+            attention_mask = encodings["attention_mask"][i]
+            # Construct the final instance
+            self.data.append({"input_ids": input_ids,"attention_mask": attention_mask,
+                "em2_close_position": input_ids.index(self.em2_close_id),
+                "end_position": input_ids.index(self.end_id),
+                "labels": labels[i]})
 
     def __len__(self):
         return len(self.data)
@@ -147,12 +151,13 @@ class QwenClassifier(nn.Module):
         attention_mask = batch["attention_mask"]
 
         is_new_token = (input_ids >= self.og_vocab_size)
-
-        safe_input_ids = input_ids.clone()
-        safe_input_ids[is_new_token] = 0
+        safe_input_ids = torch.where(is_new_token, torch.zeros_like(input_ids), input_ids)
+    
+        # Get base embeddings
         sentence_embeds = self.base_model.get_input_embeddings()(safe_input_ids).detach()
 
-        local_indices = input_ids[is_new_token] - self.og_vocab_size
+        # Mask in the new embeddings dynamically
+        local_indices = torch.clamp(input_ids - self.og_vocab_size, min=0)
         new_embeds = self.new_embeds(local_indices)
         sentence_embeds[is_new_token] = new_embeds.to(sentence_embeds.dtype)
 
