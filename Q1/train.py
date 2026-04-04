@@ -46,6 +46,10 @@ print(f"Effective batch size: {args.batch_size * args.accumulation_steps}")
 # ─── Tokenizer + Model ───
 print(f"\n─── Loading model ───")
 tokenizer = AutoTokenizer.from_pretrained(model_name)
+for ch in ['[', ']', '(', ')', '<', '>', '{', '}', '«', '»', '【', '】', '<|endoftext|>']:
+    ids = tokenizer.encode(ch, add_special_tokens=False)
+    print(f"  {ch} → {ids} (single={len(ids)==1})")
+print(tokenizer.eos_token, tokenizer.eos_token_id)
 model = AutoModelForCausalLM.from_pretrained(model_name, torch_dtype=torch.float16)
 
 special_tokens = {"additional_special_tokens": ["[EM1]", "[/EM1]", "[EM2]", "[/EM2]", "<end_of_text>"]}
@@ -130,13 +134,18 @@ class REDataset(Dataset):
 
 # ─── Model ───
 class QwenClassifier(nn.Module):
-    def __init__(self, base_model, d_model, num_classes, new_token_ids):
+    def __init__(self, base_model, d_model, num_classes, new_token_ids,tokenizer):
         super().__init__()
         self.base_model = base_model
+        base_embeds = base_model.get_input_embeddings().weight.data
         self.new_token_ids = new_token_ids
         self.og_vocab_size = base_model.config.vocab_size
         self.new_embeds = nn.Embedding(len(new_token_ids), d_model)
-        nn.init.normal_(self.new_embeds.weight, std=0.02)
+        self.new_embeds.weight[0] = base_embeds[tokenizer.encode("[", add_special_tokens=False)[0]]  # [EM1]
+        self.new_embeds.weight[1] = base_embeds[tokenizer.encode("]", add_special_tokens=False)[0]]  # [/EM1]
+        self.new_embeds.weight[2] = base_embeds[tokenizer.encode("(", add_special_tokens=False)[0]]  # [EM2]
+        self.new_embeds.weight[3] = base_embeds[tokenizer.encode(")", add_special_tokens=False)[0]]  # [/EM2]
+        self.new_embeds.weight[4] = base_embeds[tokenizer.eos_token_id]
         self.classifier = nn.Linear(d_model * 2, num_classes)
 
     def forward(self, batch):
@@ -212,6 +221,7 @@ clf = QwenClassifier(
     d_model=model.config.hidden_size,
     num_classes=len(label2id),
     new_token_ids=new_token_ids,
+    tokenizer=tokenizer,
 )
 
 clf = clf.to(device)
