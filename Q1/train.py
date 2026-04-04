@@ -72,10 +72,17 @@ new_token_ids = tokenizer.convert_tokens_to_ids(
 
 
 # ─── Load Data ───
-def load_jsonl(path):
-    with open(path) as f:
-        return [json.loads(line) for line in f]
-
+def load_jsonl2(path):
+    with open(path, encoding="utf-8") as f:
+        content = f.read()
+    decoder, results, idx = json.JSONDecoder(), [], 0
+    while idx < len(content):
+        while idx < len(content) and content[idx].isspace():
+            idx += 1
+        if idx < len(content):
+            obj, idx = decoder.raw_decode(content, idx)
+            results.append(obj)
+    return results
 
 def split_data(data, val_ratio=0.2, seed=42):
     random.seed(seed)
@@ -85,10 +92,10 @@ def split_data(data, val_ratio=0.2, seed=42):
     return data[:split], data[split:]
 
 
-train_data = load_jsonl(args.train_path)
-val_data = load_jsonl(args.val_path)
-hindi_train_data = load_jsonl("sft_dataset/hi_train.jsonl")
-kannada_train_data = load_jsonl("sft_dataset/kn_train.jsonl")
+train_data = [json.loads(line) for line in open(args.train_path, encoding="utf-8") if line.strip()]
+val_data = [json.loads(line) for line in open(args.val_path, encoding="utf-8") if line.strip()]
+hindi_train_data = load_jsonl2("sft_dataset/hi_train.jsonl")
+kannada_train_data = load_jsonl2("sft_dataset/kn_train.jsonl")
 
 with open(args.label2id_path) as f:
     label2id = json.load(f)
