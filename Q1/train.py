@@ -229,7 +229,7 @@ def run_epoch(clf, loader, optimizer=None, scheduler=None):
     for step, batch in enumerate(loader):
         labels = batch.pop("labels")
 
-        if step==0 and is_training:
+        if step==5 and is_training:
             from torch.profiler import profile, ProfilerActivity
             with profile(activities=[ProfilerActivity.CPU, ProfilerActivity.CUDA], record_shapes=True) as prof:
                 logits = clf(**batch)
