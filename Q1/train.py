@@ -30,6 +30,7 @@ parser.add_argument("--train_path", type=str, default="en_sft_dataset/train.json
 parser.add_argument("--val_path", type=str, default="en_sft_dataset/valid.jsonl")
 parser.add_argument("--label2id_path", type=str, default="output/label2id.json")
 parser.add_argument("--output_path", type=str, default="output")
+parser.add_argument("--accumulation_steps", type=int, default=1)
 args = parser.parse_args()
 
 accelerator = Accelerator(mixed_precision="fp16",gradient_accumulation_steps=args.accumulation_steps)
