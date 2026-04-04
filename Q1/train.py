@@ -193,14 +193,6 @@ print(f"Train label distribution:")
 for label, count in train_label_counts.most_common():
     print(f"  {label}: {count} ({100*count/len(train_dataset):.1f}%)")
 
-# Sanity check: print a few examples
-print(f"\n─── Sample examples ───")
-for i in range(min(3, len(train_dataset))):
-    ex, j = train_dataset.items[i]
-    marked = add_entity_markers(ex, j)
-    label = ex["relationMentions"][j]["label"]
-    tokens = tokenizer(marked, truncation=True, max_length=args.max_length)
-    print(f"  [{i}] label={label} | len={len(tokens['input_ids'])} | {marked[:120]}...")
 
 collator = DataCollatorWithPadding(tokenizer=tokenizer)
 train_loader = DataLoader(train_dataset, batch_size=args.batch_size, shuffle=True, collate_fn=collator,num_workers=2,pin_memory=True)
