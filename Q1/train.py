@@ -229,6 +229,15 @@ def run_epoch(clf, loader, optimizer=None, scheduler=None):
     for step, batch in enumerate(loader):
         labels = batch.pop("labels")
 
+        if step==0 and is_training:
+            from torch.profiler import profile, ProfilerActivity
+            with profile(activities=[ProfilerActivity.CPU, ProfilerActivity.CUDA], record_shapes=True) as prof:
+                logits = clf(**batch)
+                loss = F.cross_entropy(logits, labels, label_smoothing=0.05)
+                accelerator.backward(loss)
+            accelerator.print(prof.key_averages().table(sort_by="cuda_time_total", row_limit=20))
+            optimizer.zero_grad()
+            continue
         logits = clf(**batch)
         loss = F.cross_entropy(logits, labels, label_smoothing=0.05)
 
