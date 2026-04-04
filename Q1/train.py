@@ -21,6 +21,7 @@ model_name = "Qwen/Qwen2.5-1.5B"
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--max_length", type=int, default=256)
+parser.add_argument("--indic_max_length", type=int, default=512)
 parser.add_argument("--batch_size", type=int, default=16)
 parser.add_argument("--num_epochs", type=int, default=5)
 parser.add_argument("--train_path", type=str, default="en_sft_dataset/train.jsonl")
@@ -137,10 +138,10 @@ kannada_train_data, kannada_val_data = split_data(kannada_train_data)
 
 train_dataset = REDataset(train_data, tokenizer, label2id, max_length=args.max_length)
 val_dataset = REDataset(val_data, tokenizer, label2id, max_length=args.max_length)
-hindi_train_dataset = REDataset(hindi_train_data, tokenizer, label2id, max_length=args.max_length, label_map=hindi_label_map)
-kannada_train_dataset = REDataset(kannada_train_data, tokenizer, label2id, max_length=args.max_length, label_map=kannada_label_map)
-hindi_val_dataset = REDataset(hindi_val_data, tokenizer, label2id, max_length=args.max_length, label_map=hindi_label_map)
-kannada_val_dataset = REDataset(kannada_val_data, tokenizer, label2id, max_length=args.max_length, label_map=kannada_label_map)
+hindi_train_dataset = REDataset(hindi_train_data, tokenizer, label2id, max_length=args.indic_max_length, label_map=hindi_label_map)
+kannada_train_dataset = REDataset(kannada_train_data, tokenizer, label2id, max_length=args.indic_max_length, label_map=kannada_label_map)
+hindi_val_dataset = REDataset(hindi_val_data, tokenizer, label2id, max_length=args.indic_max_length, label_map=hindi_label_map)
+kannada_val_dataset = REDataset(kannada_val_data, tokenizer, label2id, max_length=args.indic_max_length, label_map=kannada_label_map)
 
 train_dataset.data.extend(25 * hindi_train_dataset.data)
 train_dataset.data.extend(25 * kannada_train_dataset.data)
