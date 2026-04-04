@@ -255,6 +255,10 @@ def run_eval(clf, loader, name="Val"):
     acc = sum(p == l for p, l in zip(all_preds, all_labels)) / len(all_labels)
     avg_loss = total_loss / len(loader)
     accelerator.print(f"  {name}: loss={avg_loss:.4f} acc={acc:.4f} micro-F1={micro:.4f} macro-F1={macro:.4f}")
+    from sklearn.metrics import classification_report
+    id2label = {v: k for k, v in label2id.items()}
+    report = classification_report(all_labels, all_preds, target_names=[id2label[i] for i in range(len(id2label))], zero_division=0)
+    accelerator.print(report)
     return micro
 
 
