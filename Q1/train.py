@@ -324,6 +324,9 @@ def save_checkpoint(clf, tokenizer, label2id, path):
 
 def load_checkpoint(path, device):
     tok = AutoTokenizer.from_pretrained(os.path.join(path, "tokenizer"))
+    # Explicitly enforce padding rules for inference
+    tok.pad_token = tok.eos_token
+    tok.padding_side = "right"
     with open(os.path.join(path, "label2id.json"), "r") as f:
         label2id = json.load(f)
     base = AutoModelForCausalLM.from_pretrained(model_name, torch_dtype=torch.float16)
@@ -334,6 +337,7 @@ def load_checkpoint(path, device):
         lora_model, base.config.hidden_size,
         num_classes=len(label2id),
         new_token_ids=head_ckpt["new_token_ids"],
+        tokenizer=tok,
     ).to(device)
     clf.new_embeds.load_state_dict(head_ckpt["new_embeds"])
     clf.classifier.load_state_dict(head_ckpt["classifier"])
