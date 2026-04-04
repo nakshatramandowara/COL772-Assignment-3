@@ -261,6 +261,18 @@ def run_epoch(clf, loader, optimizer=None, scheduler=None):
         batch = {k: v.to(device) for k, v in batch.items()}
         labels = batch.pop("labels")
 
+        # Profile first batch only
+        if step == 0 and is_training:
+            from torch.profiler import profile, ProfilerActivity
+            with profile(activities=[ProfilerActivity.CPU, ProfilerActivity.CUDA], record_shapes=True) as prof:
+                with autocast(device_type="cuda", dtype=torch.float16):
+                    logits = clf(**batch)
+                    loss = F.cross_entropy(logits, labels, label_smoothing=0.05)
+                scaler.scale(loss).backward()
+            print(prof.key_averages().table(sort_by="cuda_time_total", row_limit=20))
+            optimizer.zero_grad()
+            continue
+
         with autocast(device_type="cuda", dtype=torch.float16):
             logits = clf(**batch)
             loss = F.cross_entropy(logits, labels, label_smoothing=0.05)
