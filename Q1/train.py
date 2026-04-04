@@ -107,15 +107,24 @@ class REDataset(Dataset):
         encodings = tokenizer(marked_texts, truncation=True, max_length=max_length, padding=False)
 
         self.data = []
+        skipped = 0
         for i in range(len(marked_texts)):
             ids = encodings["input_ids"][i]
+            try:
+                em2_pos = ids.index(em2_close_id)
+                end_pos = ids.index(end_id)
+            except ValueError:
+                skipped += 1
+                continue
             self.data.append({
                 "input_ids": ids,
                 "attention_mask": encodings["attention_mask"][i],
-                "em2_close_position": ids.index(em2_close_id),
-                "end_position": ids.index(end_id),
+                "em2_close_position": em2_pos,
+                "end_position": end_pos,
                 "labels": labels[i],
             })
+        print(f"Skipped {skipped} examples due to truncation")
+       
 
     def __len__(self):
         return len(self.data)
@@ -186,7 +195,7 @@ clf = QwenClassifier(
     base_model=model, d_model=model.config.hidden_size,
     num_classes=len(label2id), new_token_ids=new_token_ids, tokenizer=tokenizer,
 )
-
+clf =torch.compile(clf)
 optimizer = AdamW([
     {"params": clf.base_model.parameters(), "lr": 2e-4},
     {"params": clf.new_embeds.parameters(), "lr": 1e-4},
