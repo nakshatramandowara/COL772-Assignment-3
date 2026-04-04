@@ -280,7 +280,7 @@ def run_epoch(clf, loader, optimizer=None, scheduler=None):
         correct += (logits.argmax(dim=-1) == labels).sum().item()
         total += labels.size(0)
 
-        if step % 200 == 0:
+        if step % 100 == 0:
             lr = optimizer.param_groups[0]["lr"] if optimizer else 0
             elapsed = time.time() - start_time
             samples_per_sec = total / elapsed if elapsed > 0 else 0
