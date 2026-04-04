@@ -184,7 +184,7 @@ clf = QwenClassifier(
     num_classes=len(label2id), new_token_ids=new_token_ids, tokenizer=tokenizer,
     head_type=args.head_type,
 )
-clf = torch.compile(clf)
+
 optimizer = AdamW([
     {"params": clf.base_model.parameters(), "lr": args.lora_lr},
     {"params": clf.new_embeds.parameters(), "lr": args.embed_lr},
@@ -197,6 +197,7 @@ scheduler = CosineAnnealingLR(optimizer, T_max=total_steps)
 clf, optimizer, en_train_loader, mixed_train_loader, val_loader, hindi_val_loader, kannada_val_loader, scheduler = accelerator.prepare(
     clf, optimizer, en_train_loader, mixed_train_loader, val_loader, hindi_val_loader, kannada_val_loader, scheduler
 )
+clf = torch.compile(clf)
 
 total_params = sum(p.numel() for p in clf.parameters())
 trainable_params = sum(p.numel() for p in clf.parameters() if p.requires_grad)
