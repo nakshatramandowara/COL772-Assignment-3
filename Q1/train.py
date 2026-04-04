@@ -61,10 +61,10 @@ new_token_ids = tokenizer.convert_tokens_to_ids(
 )
 
 # ─── Data ───
-def add_entity_markers(data_point):
+def add_entity_markers(data_point,index):
     text = data_point["sentText"]
-    entity_1 = data_point["relationMentions"][0]["em1Text"]
-    entity_2 = data_point["relationMentions"][0]["em2Text"]
+    entity_1 = data_point["relationMentions"][index]["em1Text"]
+    entity_2 = data_point["relationMentions"][index]["em2Text"]
 
     # Normalize only if exact match fails
     if entity_1 not in text or entity_2 not in text:
@@ -97,19 +97,20 @@ class REDataset(Dataset):
         self.max_length = max_length
         self.em2_close_id = tokenizer.convert_tokens_to_ids("[/EM2]")
         self.end_id = tokenizer.convert_tokens_to_ids("<end_of_text>")
+        self.items=[ (ex,j) for ex in self.examples for j in range(len(ex["relationMentions"])) ]
 
     def __len__(self):
-        return len(self.examples)
+        return len(self.items)
 
     def __getitem__(self, idx):
-        ex = self.examples[idx]
-        marked_text = add_entity_markers(ex)
+        ex, j = self.items[idx]
+        marked_text = add_entity_markers(ex, j)
         encoding = self.tokenizer(marked_text, truncation=True, max_length=self.max_length)
 
         input_ids = encoding["input_ids"]
         encoding["em2_close_position"] = input_ids.index(self.em2_close_id)
         encoding["end_position"] = input_ids.index(self.end_id)
-        encoding["labels"] = self.label2id.get(ex["relationMentions"][0]["label"], 0)
+        encoding["labels"] = self.label2id[ex["relationMentions"][j]["label"]]
         return encoding
 
 
@@ -159,14 +160,15 @@ def load_jsonl(path):
 
 train_data = load_jsonl(args.train_path)
 val_data = load_jsonl(args.val_path)
-print(f"Loaded {len(train_data)} training examples.")
-print(f"Loaded {len(val_data)} validation examples.")
+
 
 with open(args.label2id_path, "r") as f:
     label2id = json.load(f)
 
 train_dataset = REDataset(train_data, tokenizer, label2id, max_length=args.max_length)
 val_dataset = REDataset(val_data, tokenizer, label2id, max_length=args.max_length)
+print(f"Loaded {len(train_dataset)} training examples.")
+print(f"Loaded {len(val_dataset)} validation examples.")
 collator = DataCollatorWithPadding(tokenizer=tokenizer)
 train_loader = DataLoader(train_dataset, batch_size=args.batch_size, shuffle=True, collate_fn=collator)
 val_loader = DataLoader(val_dataset, batch_size=args.batch_size, shuffle=False, collate_fn=collator)
