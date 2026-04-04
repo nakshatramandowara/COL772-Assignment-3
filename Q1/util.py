@@ -40,11 +40,19 @@ class REDataset(Dataset):
             labels = [label2id[label_map[ex["relationMentions"][j]["label"]]] for ex, j in items]
         else:
             labels = [label2id[ex["relationMentions"][j]["label"]] for ex, j in items]
-        encodings = tokenizer(marked_texts, truncation=True, max_length=max_length, padding=False)
+
+        # Filter out empty/whitespace-only texts that crash the fast tokenizer
+        valid = [(i, t) for i, t in enumerate(marked_texts) if t.strip()]
+        if len(valid) < len(marked_texts):
+            print(f"Warning: filtered {len(marked_texts) - len(valid)} empty texts")
+        valid_indices, valid_texts = zip(*valid) if valid else ([], [])
+        valid_texts = list(valid_texts)
+
+        encodings = tokenizer(valid_texts, truncation=True, max_length=max_length, padding=False)
         self.data = []
         skipped = 0
-        for i in range(len(marked_texts)):
-            ids = encodings["input_ids"][i]
+        for enc_i, orig_i in enumerate(valid_indices):
+            ids = encodings["input_ids"][enc_i]
             try:
                 em2_pos = ids.index(em2_close_id)
                 end_pos = ids.index(end_id)
@@ -53,10 +61,10 @@ class REDataset(Dataset):
                 continue
             self.data.append({
                 "input_ids": ids,
-                "attention_mask": encodings["attention_mask"][i],
+                "attention_mask": encodings["attention_mask"][enc_i],
                 "em2_close_position": em2_pos,
                 "end_position": end_pos,
-                "labels": labels[i],
+                "labels": labels[orig_i],
             })
         print(f"Skipped {skipped} examples due to truncation")
        
