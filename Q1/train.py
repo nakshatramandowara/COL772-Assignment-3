@@ -23,7 +23,6 @@ device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 print(f"Device: {device}")
 if device.type == "cuda":
     print(f"GPU: {torch.cuda.get_device_name(0)}")
-    print(f"GPU Memory: {torch.cuda.get_device_properties(0).total_mem / 1e9:.1f} GB")
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--max_length", type=int, default=256)
@@ -285,10 +284,6 @@ def run_epoch(clf, loader, optimizer=None, scheduler=None):
     avg_loss = total_loss / len(loader)
     acc = correct / total
     print(f"  {phase} done in {elapsed:.1f}s — avg loss: {avg_loss:.4f} — acc: {acc:.4f}")
-
-    if device.type == "cuda":
-        print(f"  GPU memory: {torch.cuda.memory_allocated()/1e9:.2f} GB allocated, "
-              f"{torch.cuda.max_memory_allocated()/1e9:.2f} GB peak")
 
     return avg_loss, acc
 
