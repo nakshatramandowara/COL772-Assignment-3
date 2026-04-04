@@ -73,15 +73,41 @@ new_token_ids = tokenizer.convert_tokens_to_ids(
 
 # ─── Load Data ───
 def load_jsonl2(path):
-    results = []
     with open(path, encoding="utf-8") as f:
-        for line in f:
-            line = line.strip()
-            if line:
-                try:
-                    results.append(json.loads(line))
-                except json.JSONDecodeError:
-                    pass
+        content = f.read().strip()
+    # Try as JSON array first
+    try:
+        data = json.loads(content)
+        if isinstance(data, list):
+            return data
+        return [data]
+    except json.JSONDecodeError:
+        pass
+    # Try as single-line JSONL
+    results = []
+    for line in content.splitlines():
+        line = line.strip()
+        if line:
+            try:
+                results.append(json.loads(line))
+            except json.JSONDecodeError:
+                pass
+    if results:
+        return results
+    # Try as concatenated pretty-printed JSON objects
+    decoder = json.JSONDecoder()
+    idx = 0
+    results = []
+    while idx < len(content):
+        if content[idx] in ' \t\n\r':
+            idx += 1
+            continue
+        try:
+            obj, end_idx = decoder.raw_decode(content, idx)
+            results.append(obj)
+            idx = end_idx
+        except json.JSONDecodeError:
+            idx += 1
     return results
 
 def split_data(data, val_ratio=0.2, seed=42):
