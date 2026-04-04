@@ -32,7 +32,7 @@ parser.add_argument("--label2id_path", type=str, default="output/label2id.json")
 parser.add_argument("--output_path", type=str, default="output")
 args = parser.parse_args()
 
-accelerator = Accelerator(mixed_precision="fp16")
+accelerator = Accelerator(mixed_precision="fp16",gradient_accumulation_steps=args.accumulation_steps)
 
 accelerator.print(f"\n─── Config ───")
 accelerator.print(f"Model: {model_name}")
@@ -229,28 +229,42 @@ def run_epoch(clf, loader, optimizer=None, scheduler=None):
     for step, batch in enumerate(loader):
         labels = batch.pop("labels")
 
-        if step==5 and is_training:
+        # --- PROFILER BLOCK ---
+        if step == 5 and is_training:
             from torch.profiler import profile, ProfilerActivity
             with profile(activities=[ProfilerActivity.CPU, ProfilerActivity.CUDA], record_shapes=True) as prof:
-                logits = clf(**batch)
-                loss = F.cross_entropy(logits, labels, label_smoothing=0.05)
-                accelerator.backward(loss)
-            accelerator.print(prof.key_averages().table(sort_by="cuda_time_total", row_limit=20))
-            optimizer.zero_grad()
+                with accelerator.accumulate(clf):
+                    logits = clf(**batch)
+                    loss = F.cross_entropy(logits, labels, label_smoothing=0.05)
+                    accelerator.backward(loss)
+                    if accelerator.sync_gradients:
+                        accelerator.clip_grad_norm_(clf.parameters(), max_norm=1.0)
+                    optimizer.step()
+                    scheduler.step()
+                    optimizer.zero_grad()
+            
+            # Only print on the main GPU to avoid double-printing
+            if accelerator.is_main_process:
+                accelerator.print(prof.key_averages().table(sort_by="cuda_time_total", row_limit=20))
             continue
-        logits = clf(**batch)
-        loss = F.cross_entropy(logits, labels, label_smoothing=0.05)
 
-        if is_training:
-            accelerator.backward(loss)
-            torch.nn.utils.clip_grad_norm_(clf.parameters(), max_norm=1.0)
-            optimizer.step()
-            scheduler.step()
-            optimizer.zero_grad()
 
+        # Standard Training Step
+        with accelerator.accumulate(clf):
+            logits = clf(**batch)
+            loss = F.cross_entropy(logits, labels, label_smoothing=0.05)
+
+            if is_training:
+                accelerator.backward(loss)
+                if accelerator.sync_gradients:
+                    accelerator.clip_grad_norm_(clf.parameters(), max_norm=1.0)
+                optimizer.step()
+                scheduler.step()
+                optimizer.zero_grad()
+        
         total_loss += loss.item()
-        preds = accelerator.gather(logits.argmax(dim=-1))
-        labs = accelerator.gather(labels)
+        preds = accelerator.gather_for_metrics(logits.argmax(dim=-1))
+        labs = accelerator.gather_for_metrics(labels)
         correct += (preds == labs).sum().item()
         total += labs.size(0)
 
