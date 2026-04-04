@@ -288,17 +288,24 @@ def run_epoch(clf, loader, optimizer=None, scheduler=None):
     return avg_loss, acc
 
 
-# ─── Save/Load ───
 
+# ─── Save/Load ───
 def save_checkpoint(clf, tokenizer, label2id, path):
-    # 1. Tell Accelerate to unwrap DDP, but LEAVE the compile wrapper alone to avoid the KeyError
-    model_to_save = accelerator.unwrap_model(clf, keep_torch_compile=True)
+    # Bypass Accelerate's buggy unwrap_model completely.
+    # We will manually peel off the wrappers.
+    model_to_save = clf
     
-    # 2. Manually and safely unwrap the torch.compile layer
+    # 1. Peel off the DistributedDataParallel (DDP) wrapper
+    if hasattr(model_to_save, "module"):
+        model_to_save = model_to_save.module
+        
+    # 2. Peel off the torch.compile() wrapper
     if hasattr(model_to_save, "_orig_mod"):
         model_to_save = model_to_save._orig_mod
         
     os.makedirs(path, exist_ok=True)
+    
+    # Save components
     model_to_save.base_model.save_pretrained(os.path.join(path, "lora_adapter"))
     tokenizer.save_pretrained(os.path.join(path, "tokenizer"))
     torch.save({
@@ -307,7 +314,11 @@ def save_checkpoint(clf, tokenizer, label2id, path):
         "new_token_ids": model_to_save.new_token_ids,
     }, os.path.join(path, "head.pt"))
     json.dump(label2id, open(os.path.join(path, "label2id.json"), "w"))
-    accelerator.print(f"  Saved checkpoint to {path}")
+    
+    # Only print from the main process
+    if hasattr(accelerator, "is_main_process") and accelerator.is_main_process:
+        accelerator.print(f"  Saved checkpoint to {path}")
+
 
 def load_checkpoint(path, device):
     tok = AutoTokenizer.from_pretrained(os.path.join(path, "tokenizer"))
