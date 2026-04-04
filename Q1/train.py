@@ -5,11 +5,13 @@ from torch.optim import AdamW
 from torch.optim.lr_scheduler import CosineAnnealingLR
 from torch.amp import autocast, GradScaler
 from torch import nn
+from collections import Counter
 import torch
 import argparse
 import torch.nn.functional as F
 import json
 import os
+import time
 import unicodedata
 
 def strip_accents(s):
@@ -18,6 +20,10 @@ def strip_accents(s):
 # ─── Config ───
 model_name = "Qwen/Qwen2.5-1.5B"
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+print(f"Device: {device}")
+if device.type == "cuda":
+    print(f"GPU: {torch.cuda.get_device_name(0)}")
+    print(f"GPU Memory: {torch.cuda.get_device_properties(0).total_mem / 1e9:.1f} GB")
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--max_length", type=int, default=256)
@@ -30,7 +36,16 @@ parser.add_argument("--label2id_path", type=str, default="output/label2id.json")
 parser.add_argument("--output_path", type=str, default="output")
 args = parser.parse_args()
 
+print(f"\n─── Config ───")
+print(f"Model: {model_name}")
+print(f"Max length: {args.max_length}")
+print(f"Batch size: {args.batch_size}")
+print(f"Epochs: {args.num_epochs}")
+print(f"Accumulation steps: {args.accumulation_steps}")
+print(f"Effective batch size: {args.batch_size * args.accumulation_steps}")
+
 # ─── Tokenizer + Model ───
+print(f"\n─── Loading model ───")
 tokenizer = AutoTokenizer.from_pretrained(model_name)
 model = AutoModelForCausalLM.from_pretrained(model_name, torch_dtype=torch.float16)
 
@@ -38,7 +53,7 @@ special_tokens = {"additional_special_tokens": ["[EM1]", "[/EM1]", "[EM2]", "[/E
 tokenizer.add_special_tokens(special_tokens)
 
 lora_layers = 8
-num_layers=28
+num_layers = 28
 target_modules = []
 for i in range(num_layers - lora_layers, num_layers):
     target_modules.append(f"model.layers.{i}.self_attn.q_proj")
@@ -58,9 +73,10 @@ model.print_trainable_parameters()
 new_token_ids = tokenizer.convert_tokens_to_ids(
     ["[EM1]", "[/EM1]", "[EM2]", "[/EM2]", "<end_of_text>"]
 )
+print(f"New token IDs: {dict(zip(['[EM1]', '[/EM1]', '[EM2]', '[/EM2]', '<end_of_text>'], new_token_ids))}")
 
 # ─── Data ───
-def add_entity_markers(data_point,index):
+def add_entity_markers(data_point, index):
     text = data_point["sentText"]
     entity_1 = data_point["relationMentions"][index]["em1Text"]
     entity_2 = data_point["relationMentions"][index]["em2Text"]
@@ -96,7 +112,7 @@ class REDataset(Dataset):
         self.max_length = max_length
         self.em2_close_id = tokenizer.convert_tokens_to_ids("[/EM2]")
         self.end_id = tokenizer.convert_tokens_to_ids("<end_of_text>")
-        self.items=[ (ex,j) for ex in self.examples for j in range(len(ex["relationMentions"])) ]
+        self.items = [(ex, j) for ex in self.examples for j in range(len(ex["relationMentions"]))]
 
     def __len__(self):
         return len(self.items)
@@ -119,7 +135,7 @@ class QwenClassifier(nn.Module):
         super().__init__()
         self.base_model = base_model
         self.new_token_ids = new_token_ids
-        self.og_vocab_size = base_model.config.vocab_size 
+        self.og_vocab_size = base_model.config.vocab_size
         self.new_embeds = nn.Embedding(len(new_token_ids), d_model)
         nn.init.normal_(self.new_embeds.weight, std=0.02)
         self.classifier = nn.Linear(d_model * 2, num_classes)
@@ -131,10 +147,9 @@ class QwenClassifier(nn.Module):
         is_new_token = (input_ids >= self.og_vocab_size)
 
         safe_input_ids = input_ids.clone()
-        safe_input_ids[is_new_token] = 0  # Point to a valid token for embedding lookup
+        safe_input_ids[is_new_token] = 0
         sentence_embeds = self.base_model.get_input_embeddings()(safe_input_ids).detach()
-       
-        
+
         local_indices = input_ids[is_new_token] - self.og_vocab_size
         new_embeds = self.new_embeds(local_indices)
         sentence_embeds[is_new_token] = new_embeds.to(sentence_embeds.dtype)
@@ -162,17 +177,35 @@ def load_jsonl(path):
 train_data = load_jsonl(args.train_path)
 val_data = load_jsonl(args.val_path)
 
-
 with open(args.label2id_path, "r") as f:
     label2id = json.load(f)
 
 train_dataset = REDataset(train_data, tokenizer, label2id, max_length=args.max_length)
 val_dataset = REDataset(val_data, tokenizer, label2id, max_length=args.max_length)
-print(f"Loaded {len(train_dataset)} training examples.")
-print(f"Loaded {len(val_dataset)} validation examples.")
+
+print(f"\n─── Data ───")
+print(f"Raw sentences — train: {len(train_data)}, val: {len(val_data)}")
+print(f"Flattened examples — train: {len(train_dataset)}, val: {len(val_dataset)}")
+print(f"Number of classes: {len(label2id)}")
+
+train_label_counts = Counter([item[0]["relationMentions"][item[1]]["label"] for item in train_dataset.items])
+print(f"Train label distribution:")
+for label, count in train_label_counts.most_common():
+    print(f"  {label}: {count} ({100*count/len(train_dataset):.1f}%)")
+
+# Sanity check: print a few examples
+print(f"\n─── Sample examples ───")
+for i in range(min(3, len(train_dataset))):
+    ex, j = train_dataset.items[i]
+    marked = add_entity_markers(ex, j)
+    label = ex["relationMentions"][j]["label"]
+    tokens = tokenizer(marked, truncation=True, max_length=args.max_length)
+    print(f"  [{i}] label={label} | len={len(tokens['input_ids'])} | {marked[:120]}...")
+
 collator = DataCollatorWithPadding(tokenizer=tokenizer)
 train_loader = DataLoader(train_dataset, batch_size=args.batch_size, shuffle=True, collate_fn=collator)
 val_loader = DataLoader(val_dataset, batch_size=args.batch_size, shuffle=False, collate_fn=collator)
+print(f"Train batches: {len(train_loader)}, Val batches: {len(val_loader)}")
 
 # ─── Init ───
 clf = QwenClassifier(
@@ -182,18 +215,25 @@ clf = QwenClassifier(
     new_token_ids=new_token_ids,
 )
 
-# # Multi-GPU if available
-# if torch.cuda.device_count() > 1:
-#     print(f"Using {torch.cuda.device_count()} GPUs")
-#     clf = nn.DataParallel(clf)
 clf = clf.to(device)
 
+total_params = sum(p.numel() for p in clf.parameters())
+trainable_params = sum(p.numel() for p in clf.parameters() if p.requires_grad)
+print(f"\n─── Model ───")
+print(f"Total params: {total_params:,}")
+print(f"Trainable params: {trainable_params:,} ({100*trainable_params/total_params:.2f}%)")
+print(f"Classifier head: {clf.classifier.in_features} -> {clf.classifier.out_features}")
+print(f"New embeds: {clf.new_embeds.num_embeddings} x {clf.new_embeds.embedding_dim}")
+
+if device.type == "cuda":
+    print(f"GPU memory allocated: {torch.cuda.memory_allocated()/1e9:.2f} GB")
+    print(f"GPU memory reserved: {torch.cuda.memory_reserved()/1e9:.2f} GB")
 
 optimizer = AdamW([
     {"params": clf.base_model.parameters(), "lr": 2e-4},
     {"params": clf.new_embeds.parameters(), "lr": 1e-4},
     {"params": clf.classifier.parameters(), "lr": 1e-3},
-], weight_decay=0.01,fused=True)
+], weight_decay=0.01, fused=True)
 
 scheduler = CosineAnnealingLR(optimizer, T_max=args.num_epochs * len(train_loader))
 scaler = GradScaler()
@@ -202,11 +242,13 @@ scaler = GradScaler()
 # ─── Train/Eval ───
 def run_epoch(clf, loader, optimizer=None, scheduler=None):
     is_training = optimizer is not None
+    phase = "Train" if is_training else "Val"
     clf.train() if is_training else clf.eval()
 
     total_loss = 0
     correct = 0
     total = 0
+    start_time = time.time()
 
     for step, batch in enumerate(loader):
         batch = {k: v.to(device) for k, v in batch.items()}
@@ -230,9 +272,25 @@ def run_epoch(clf, loader, optimizer=None, scheduler=None):
         total_loss += loss.item()
         correct += (logits.argmax(dim=-1) == batch["labels"]).sum().item()
         total += batch["labels"].size(0)
-        if step % 100 == 0:
-            print(f"  {'Train' if is_training else 'Val'} step {step}/{len(loader)} — loss: {loss.item():.4f}")
-    return total_loss / len(loader), correct / total
+
+        if step % 200 == 0:
+            lr = optimizer.param_groups[0]["lr"] if optimizer else 0
+            elapsed = time.time() - start_time
+            samples_per_sec = total / elapsed if elapsed > 0 else 0
+            print(f"  {phase} step {step}/{len(loader)} — "
+                  f"loss: {loss.item():.4f} — acc: {correct/total:.4f} — "
+                  f"lr: {lr:.2e} — {samples_per_sec:.0f} samples/s")
+
+    elapsed = time.time() - start_time
+    avg_loss = total_loss / len(loader)
+    acc = correct / total
+    print(f"  {phase} done in {elapsed:.1f}s — avg loss: {avg_loss:.4f} — acc: {acc:.4f}")
+
+    if device.type == "cuda":
+        print(f"  GPU memory: {torch.cuda.memory_allocated()/1e9:.2f} GB allocated, "
+              f"{torch.cuda.max_memory_allocated()/1e9:.2f} GB peak")
+
+    return avg_loss, acc
 
 
 # ─── Save/Load ───
@@ -248,13 +306,22 @@ def save_checkpoint(clf, tokenizer, label2id, path):
     }, os.path.join(path, "head.pt"))
     json.dump(label2id, open(os.path.join(path, "label2id.json"), "w"))
 
+    # Print saved file sizes
+    adapter_path = os.path.join(path, "lora_adapter")
+    for f in os.listdir(adapter_path):
+        fpath = os.path.join(adapter_path, f)
+        if os.path.isfile(fpath):
+            size_mb = os.path.getsize(fpath) / 1e6
+            print(f"  Saved {f}: {size_mb:.1f} MB")
+    head_size = os.path.getsize(os.path.join(path, "head.pt")) / 1e6
+    print(f"  Saved head.pt: {head_size:.1f} MB")
+
 
 def load_checkpoint(path, device):
     tok = AutoTokenizer.from_pretrained(os.path.join(path, "tokenizer"))
     with open(os.path.join(path, "label2id.json"), "r") as f:
         label2id = json.load(f)
     base = AutoModelForCausalLM.from_pretrained(model_name, torch_dtype=torch.float16)
-    base.resize_token_embeddings(len(tok))
     lora_model = PeftModel.from_pretrained(base, os.path.join(path, "lora_adapter"))
 
     head_ckpt = torch.load(os.path.join(path, "head.pt"), map_location=device)
@@ -269,13 +336,17 @@ def load_checkpoint(path, device):
 
 
 # ─── Main Loop ───
+print(f"\n─── Training ───")
 best_val_acc = 0.0
 for epoch in range(args.num_epochs):
+    print(f"\nEpoch {epoch+1}/{args.num_epochs}")
+    print("-" * 50)
+
     train_loss, train_acc = run_epoch(clf, train_loader, optimizer, scheduler)
     with torch.no_grad():
         val_loss, val_acc = run_epoch(clf, val_loader)
 
-    print(f"Epoch {epoch+1}/{args.num_epochs} — "
+    print(f"\nEpoch {epoch+1}/{args.num_epochs} Summary — "
           f"Train Loss: {train_loss:.4f} Acc: {train_acc:.4f} — "
           f"Val Loss: {val_loss:.4f} Acc: {val_acc:.4f}")
 
@@ -283,3 +354,8 @@ for epoch in range(args.num_epochs):
         best_val_acc = val_acc
         save_checkpoint(clf, tokenizer, label2id, args.output_path)
         print(f"  Saved best model (val_acc={val_acc:.4f})")
+    else:
+        print(f"  No improvement (best={best_val_acc:.4f})")
+
+print(f"\n─── Done ───")
+print(f"Best val accuracy: {best_val_acc:.4f}")
