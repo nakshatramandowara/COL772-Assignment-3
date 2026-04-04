@@ -21,7 +21,8 @@ model_name = "Qwen/Qwen2.5-1.5B"
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--max_length", type=int, default=256)
-parser.add_argument("--indic_max_length", type=int, default=512)
+parser.add_argument("--hindi_max_length", type=int, default=384)
+parser.add_argument("--kannada_max_length", type=int, default=512)
 parser.add_argument("--batch_size", type=int, default=16)
 parser.add_argument("--num_epochs", type=int, default=5)
 parser.add_argument("--train_path", type=str, default="en_sft_dataset/train.jsonl")
@@ -35,7 +36,7 @@ accelerator = Accelerator(mixed_precision="fp16", gradient_accumulation_steps=ar
 
 accelerator.print(f"\n─── Config ───")
 accelerator.print(f"Model: {model_name}")
-accelerator.print(f"Max length: {args.max_length}")
+accelerator.print(f"Max length: en={args.max_length}, hi={args.hindi_max_length}, kn={args.kannada_max_length}")
 accelerator.print(f"Batch size per GPU: {args.batch_size}")
 accelerator.print(f"Num GPUs: {accelerator.num_processes}")
 accelerator.print(f"Effective batch size: {args.batch_size * accelerator.num_processes}")
@@ -76,7 +77,6 @@ new_token_ids = tokenizer.convert_tokens_to_ids(
 def load_jsonl2(path):
     with open(path, encoding="utf-8") as f:
         content = f.read().strip()
-    # Try as JSON array first
     try:
         data = json.loads(content)
         if isinstance(data, list):
@@ -84,7 +84,6 @@ def load_jsonl2(path):
         return [data]
     except json.JSONDecodeError:
         pass
-    # Try as single-line JSONL
     results = []
     for line in content.splitlines():
         line = line.strip()
@@ -95,7 +94,6 @@ def load_jsonl2(path):
                 pass
     if results:
         return results
-    # Try as concatenated pretty-printed JSON objects
     decoder = json.JSONDecoder()
     idx = 0
     results = []
@@ -110,6 +108,7 @@ def load_jsonl2(path):
         except json.JSONDecodeError:
             idx += 1
     return results
+
 
 def split_data(data, val_ratio=0.2, seed=42):
     random.seed(seed)
@@ -131,23 +130,23 @@ hindi_label_map = json.load(open("sft_dataset/hi_map.json"))
 hindi_label_map = {v: k for k, v in hindi_label_map.items()}
 kannada_label_map = json.load(open("sft_dataset/kn_map.json"))
 kannada_label_map = {v: k for k, v in kannada_label_map.items()}
-kannada_label_map["/ಸ್ಥಳ/ದೇಶ/ರಾಜಧಾನ"] = "/location/country/capital"  # fix typo in data
+kannada_label_map["/ಸ್ಥಳ/ದೇಶ/ರಾಜಧಾನ"] = "/location/country/capital"
 
 hindi_train_data, hindi_val_data = split_data(hindi_train_data)
 kannada_train_data, kannada_val_data = split_data(kannada_train_data)
 
-train_dataset = REDataset(train_data, tokenizer, label2id, max_length=args.max_length)
-val_dataset = REDataset(val_data, tokenizer, label2id, max_length=args.max_length)
-hindi_train_dataset = REDataset(hindi_train_data, tokenizer, label2id, max_length=args.indic_max_length, label_map=hindi_label_map)
-kannada_train_dataset = REDataset(kannada_train_data, tokenizer, label2id, max_length=args.indic_max_length, label_map=kannada_label_map)
-hindi_val_dataset = REDataset(hindi_val_data, tokenizer, label2id, max_length=args.indic_max_length, label_map=hindi_label_map)
-kannada_val_dataset = REDataset(kannada_val_data, tokenizer, label2id, max_length=args.indic_max_length, label_map=kannada_label_map)
+train_dataset = REDataset(train_data, tokenizer, label2id, max_length=args.max_length, name="en_train")
+val_dataset = REDataset(val_data, tokenizer, label2id, max_length=args.max_length, name="en_val")
+hindi_train_dataset = REDataset(hindi_train_data, tokenizer, label2id, max_length=args.hindi_max_length, label_map=hindi_label_map, name="hi_train")
+kannada_train_dataset = REDataset(kannada_train_data, tokenizer, label2id, max_length=args.kannada_max_length, label_map=kannada_label_map, name="kn_train")
+hindi_val_dataset = REDataset(hindi_val_data, tokenizer, label2id, max_length=args.hindi_max_length, label_map=hindi_label_map, name="hi_val")
+kannada_val_dataset = REDataset(kannada_val_data, tokenizer, label2id, max_length=args.kannada_max_length, label_map=kannada_label_map, name="kn_val")
 
-train_dataset.data.extend(25 * hindi_train_dataset.data)
-train_dataset.data.extend(25 * kannada_train_dataset.data)
+train_dataset.data.extend(20 * hindi_train_dataset.data)
+train_dataset.data.extend(20 * kannada_train_dataset.data)
 
 accelerator.print(f"\n─── Data ───")
-accelerator.print(f"Train: {len(train_dataset)} (en + 25x hi + 25x kn)")
+accelerator.print(f"Train: {len(train_dataset)} (en + 20x hi + 20x kn)")
 accelerator.print(f"Val: {len(val_dataset)} en, {len(hindi_val_dataset)} hi, {len(kannada_val_dataset)} kn")
 accelerator.print(f"Classes: {len(label2id)}")
 

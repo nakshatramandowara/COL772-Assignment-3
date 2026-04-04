@@ -30,7 +30,7 @@ def add_entity_markers(data_point, index):
     return text + "<end_of_text>"
 
 class REDataset(Dataset):
-    def __init__(self, examples, tokenizer, label2id, max_length,label_map=None):
+    def __init__(self, examples, tokenizer, label2id, max_length,label_map=None,name=""):
         em2_close_id = tokenizer.convert_tokens_to_ids("[/EM2]")
         end_id = tokenizer.convert_tokens_to_ids("<end_of_text>")
         items = [(ex, j) for ex in examples for j in range(len(ex["relationMentions"]))]
@@ -66,7 +66,7 @@ class REDataset(Dataset):
                 "end_position": end_pos,
                 "labels": labels[orig_i],
             })
-        print(f"Skipped {skipped} examples due to truncation")
+        print(f"Skipped {skipped} examples due to truncation. name is {name}" )
        
 
     def __len__(self):
