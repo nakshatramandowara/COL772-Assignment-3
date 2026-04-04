@@ -4,6 +4,7 @@ from torch.utils.data import DataLoader
 from torch.optim import AdamW
 from torch.optim.lr_scheduler import CosineAnnealingLR
 from accelerate import Accelerator
+from sklearn.metrics import f1_score
 from util import REDataset, QwenClassifier
 import torch
 import argparse
@@ -11,6 +12,7 @@ import torch.nn.functional as F
 import json
 import os
 import time
+import random
 
 
 
@@ -28,7 +30,7 @@ parser.add_argument("--output_path", type=str, default="output")
 parser.add_argument("--accumulation_steps", type=int, default=1)
 args = parser.parse_args()
 
-accelerator = Accelerator(mixed_precision="fp16",gradient_accumulation_steps=args.accumulation_steps)
+accelerator = Accelerator(mixed_precision="fp16", gradient_accumulation_steps=args.accumulation_steps)
 
 accelerator.print(f"\n─── Config ───")
 accelerator.print(f"Model: {model_name}")
@@ -42,6 +44,8 @@ accelerator.print(f"Epochs: {args.num_epochs}")
 # ─── Tokenizer + Model ───
 accelerator.print(f"\n─── Loading model ───")
 tokenizer = AutoTokenizer.from_pretrained(model_name)
+tokenizer.pad_token = tokenizer.eos_token
+tokenizer.padding_side = "right"
 model = AutoModel.from_pretrained(model_name, torch_dtype=torch.float16)
 
 special_tokens = {"additional_special_tokens": ["[EM1]", "[/EM1]", "[EM2]", "[/EM2]", "<end_of_text>"]}
@@ -67,26 +71,56 @@ new_token_ids = tokenizer.convert_tokens_to_ids(
 )
 
 
-
+# ─── Load Data ───
 def load_jsonl(path):
     with open(path) as f:
         return [json.loads(line) for line in f]
 
+
+def split_data(data, val_ratio=0.2, seed=42):
+    random.seed(seed)
+    data = data.copy()
+    random.shuffle(data)
+    split = int(len(data) * (1 - val_ratio))
+    return data[:split], data[split:]
+
+
 train_data = load_jsonl(args.train_path)
 val_data = load_jsonl(args.val_path)
+hindi_train_data = load_jsonl("sft_dataset/hi_train.jsonl")
+kannada_train_data = load_jsonl("sft_dataset/kn_train.jsonl")
 
 with open(args.label2id_path) as f:
     label2id = json.load(f)
 
+hindi_label_map = json.load(open("sft_dataset/hi_map.json"))
+hindi_label_map = {v: k for k, v in hindi_label_map.items()}
+kannada_label_map = json.load(open("sft_dataset/kn_map.json"))
+kannada_label_map = {v: k for k, v in kannada_label_map.items()}
+
+hindi_train_data, hindi_val_data = split_data(hindi_train_data)
+kannada_train_data, kannada_val_data = split_data(kannada_train_data)
+
 train_dataset = REDataset(train_data, tokenizer, label2id, max_length=args.max_length)
 val_dataset = REDataset(val_data, tokenizer, label2id, max_length=args.max_length)
+hindi_train_dataset = REDataset(hindi_train_data, tokenizer, label2id, max_length=args.max_length, label_map=hindi_label_map)
+kannada_train_dataset = REDataset(kannada_train_data, tokenizer, label2id, max_length=args.max_length, label_map=kannada_label_map)
+hindi_val_dataset = REDataset(hindi_val_data, tokenizer, label2id, max_length=args.max_length, label_map=hindi_label_map)
+kannada_val_dataset = REDataset(kannada_val_data, tokenizer, label2id, max_length=args.max_length, label_map=kannada_label_map)
+
+train_dataset.data.extend(25 * hindi_train_dataset.data)
+train_dataset.data.extend(25 * kannada_train_dataset.data)
 
 accelerator.print(f"\n─── Data ───")
-accelerator.print(f"Train: {len(train_dataset)}, Val: {len(val_dataset)}, Classes: {len(label2id)}")
+accelerator.print(f"Train: {len(train_dataset)} (en + 25x hi + 25x kn)")
+accelerator.print(f"Val: {len(val_dataset)} en, {len(hindi_val_dataset)} hi, {len(kannada_val_dataset)} kn")
+accelerator.print(f"Classes: {len(label2id)}")
 
 collator = DataCollatorWithPadding(tokenizer=tokenizer)
 train_loader = DataLoader(train_dataset, batch_size=args.batch_size, shuffle=True, collate_fn=collator, num_workers=2, pin_memory=True)
 val_loader = DataLoader(val_dataset, batch_size=args.batch_size, shuffle=False, collate_fn=collator, num_workers=2, pin_memory=True)
+hindi_val_loader = DataLoader(hindi_val_dataset, batch_size=args.batch_size, shuffle=False, collate_fn=collator, num_workers=2, pin_memory=True)
+kannada_val_loader = DataLoader(kannada_val_dataset, batch_size=args.batch_size, shuffle=False, collate_fn=collator, num_workers=2, pin_memory=True)
 
 
 # ─── Init ───
@@ -94,7 +128,7 @@ clf = QwenClassifier(
     base_model=model, d_model=model.config.hidden_size,
     num_classes=len(label2id), new_token_ids=new_token_ids, tokenizer=tokenizer,
 )
-clf =torch.compile(clf)
+clf = torch.compile(clf)
 optimizer = AdamW([
     {"params": clf.base_model.parameters(), "lr": 2e-4},
     {"params": clf.new_embeds.parameters(), "lr": 1e-4},
@@ -103,8 +137,8 @@ optimizer = AdamW([
 
 scheduler = CosineAnnealingLR(optimizer, T_max=args.num_epochs * len(train_loader))
 
-clf, optimizer, train_loader, val_loader, scheduler = accelerator.prepare(
-    clf, optimizer, train_loader, val_loader, scheduler
+clf, optimizer, train_loader, val_loader, hindi_val_loader, kannada_val_loader, scheduler = accelerator.prepare(
+    clf, optimizer, train_loader, val_loader, hindi_val_loader, kannada_val_loader, scheduler
 )
 
 total_params = sum(p.numel() for p in clf.parameters())
@@ -113,12 +147,14 @@ accelerator.print(f"\n─── Model ───")
 accelerator.print(f"Total: {total_params:,} | Trainable: {trainable_params:,} ({100*trainable_params/total_params:.2f}%)")
 
 
-# ─── Train/Eval ───
-def run_epoch(clf, loader, optimizer=None, scheduler=None):
-    is_training = optimizer is not None
-    phase = "Train" if is_training else "Val"
-    clf.train() if is_training else clf.eval()
+# ─── F1 setup ───
+na_label_id = label2id.get("NA", None)
+non_na_label_ids = [v for k, v in label2id.items() if k != "NA"]
 
+
+# ─── Train ───
+def run_epoch(clf, loader, optimizer, scheduler):
+    clf.train()
     total_loss = 0
     correct = 0
     total = 0
@@ -128,38 +164,16 @@ def run_epoch(clf, loader, optimizer=None, scheduler=None):
     for step, batch in enumerate(loader):
         labels = batch.pop("labels")
 
-        # --- PROFILER BLOCK ---
-        if step == 5 and is_training:
-            from torch.profiler import profile, ProfilerActivity
-            with profile(activities=[ProfilerActivity.CPU, ProfilerActivity.CUDA], record_shapes=True) as prof:
-                with accelerator.accumulate(clf):
-                    logits = clf(**batch)
-                    loss = F.cross_entropy(logits, labels, label_smoothing=0.05)
-                    accelerator.backward(loss)
-                    if accelerator.sync_gradients:
-                        accelerator.clip_grad_norm_(clf.parameters(), max_norm=1.0)
-                    optimizer.step()
-                    scheduler.step()
-                    optimizer.zero_grad()
-            
-            # Only print on the main GPU to avoid double-printing
-            if accelerator.is_main_process:
-                accelerator.print(prof.key_averages().table(sort_by="cuda_time_total", row_limit=20))
-            continue
-
-        # Standard Training Step
         with accelerator.accumulate(clf):
             logits = clf(**batch)
             loss = F.cross_entropy(logits, labels, label_smoothing=0.05)
+            accelerator.backward(loss)
+            if accelerator.sync_gradients:
+                accelerator.clip_grad_norm_(clf.parameters(), max_norm=1.0)
+            optimizer.step()
+            scheduler.step()
+            optimizer.zero_grad()
 
-            if is_training:
-                accelerator.backward(loss)
-                if accelerator.sync_gradients:
-                    accelerator.clip_grad_norm_(clf.parameters(), max_norm=1.0)
-                optimizer.step()
-                scheduler.step()
-                optimizer.zero_grad()
-        
         total_loss += loss.item()
         preds = accelerator.gather_for_metrics(logits.argmax(dim=-1))
         labs = accelerator.gather_for_metrics(labels)
@@ -170,10 +184,10 @@ def run_epoch(clf, loader, optimizer=None, scheduler=None):
             now = time.time()
             step_time = 0 if step == 0 else now - last_log_time
             last_log_time = now
-            lr = optimizer.param_groups[0]["lr"] if optimizer else 0
+            lr = optimizer.param_groups[0]["lr"]
             elapsed = now - start_time
             sps = total / elapsed if elapsed > 0 else 0
-            accelerator.print(f"  {phase} step {step}/{len(loader)} — "
+            accelerator.print(f"  Train step {step}/{len(loader)} — "
                               f"loss: {loss.item():.4f} — acc: {correct/total:.4f} — "
                               f"lr: {lr:.2e} — {sps:.0f} samples/s — "
                               f"last 100: {step_time:.1f}s")
@@ -181,28 +195,44 @@ def run_epoch(clf, loader, optimizer=None, scheduler=None):
     elapsed = time.time() - start_time
     avg_loss = total_loss / len(loader)
     acc = correct / total
-    accelerator.print(f"  {phase} done in {elapsed:.1f}s — avg loss: {avg_loss:.4f} — acc: {acc:.4f}")
+    accelerator.print(f"  Train done in {elapsed:.1f}s — avg loss: {avg_loss:.4f} — acc: {acc:.4f}")
     return avg_loss, acc
 
+
+# ─── Eval ───
+def run_eval(clf, loader, name="Val"):
+    clf.eval()
+    all_preds = []
+    all_labels = []
+    total_loss = 0
+
+    for batch in loader:
+        labels = batch.pop("labels")
+        logits = clf(**batch)
+        loss = F.cross_entropy(logits, labels)
+        total_loss += loss.item()
+        preds = accelerator.gather_for_metrics(logits.argmax(dim=-1))
+        labs = accelerator.gather_for_metrics(labels)
+        all_preds.extend(preds.cpu().tolist())
+        all_labels.extend(labs.cpu().tolist())
+
+    micro = f1_score(all_labels, all_preds, average="micro")
+    macro = f1_score(all_labels, all_preds, average="macro", labels=non_na_label_ids, zero_division=0)
+    acc = sum(p == l for p, l in zip(all_preds, all_labels)) / len(all_labels)
+    avg_loss = total_loss / len(loader)
+    accelerator.print(f"  {name}: loss={avg_loss:.4f} acc={acc:.4f} micro-F1={micro:.4f} macro-F1={macro:.4f}")
+    return micro
 
 
 # ─── Save/Load ───
 def save_checkpoint(clf, tokenizer, label2id, path):
-    # Bypass Accelerate's buggy unwrap_model completely.
-    # We will manually peel off the wrappers.
     model_to_save = clf
-    
-    # 1. Peel off the DistributedDataParallel (DDP) wrapper
     if hasattr(model_to_save, "module"):
         model_to_save = model_to_save.module
-        
-    # 2. Peel off the torch.compile() wrapper
     if hasattr(model_to_save, "_orig_mod"):
         model_to_save = model_to_save._orig_mod
-        
+
     os.makedirs(path, exist_ok=True)
-    
-    # Save components
     model_to_save.base_model.save_pretrained(os.path.join(path, "lora_adapter"))
     tokenizer.save_pretrained(os.path.join(path, "tokenizer"))
     torch.save({
@@ -211,10 +241,7 @@ def save_checkpoint(clf, tokenizer, label2id, path):
         "new_token_ids": model_to_save.new_token_ids,
     }, os.path.join(path, "head.pt"))
     json.dump(label2id, open(os.path.join(path, "label2id.json"), "w"))
-    
-    # Only print from the main process
-    if hasattr(accelerator, "is_main_process") and accelerator.is_main_process:
-        accelerator.print(f"  Saved checkpoint to {path}")
+    accelerator.print(f"  Saved checkpoint to {path}")
 
 
 def load_checkpoint(path, device):
@@ -237,21 +264,21 @@ def load_checkpoint(path, device):
 
 # ─── Main Loop ───
 accelerator.print(f"\n─── Training ───")
-best_val_acc = 0.0
+best_val_f1 = 0.0
 for epoch in range(args.num_epochs):
     accelerator.print(f"\nEpoch {epoch+1}/{args.num_epochs}")
     accelerator.print("-" * 50)
 
     train_loss, train_acc = run_epoch(clf, train_loader, optimizer, scheduler)
     with torch.no_grad():
-        val_loss, val_acc = run_epoch(clf, val_loader)
+        val_f1 = run_eval(clf, val_loader, "En")
+        run_eval(clf, hindi_val_loader, "Hi")
+        run_eval(clf, kannada_val_loader, "Kn")
 
-    accelerator.print(f"\nEpoch {epoch+1} — Train: {train_loss:.4f}/{train_acc:.4f} — Val: {val_loss:.4f}/{val_acc:.4f}")
-
-    if val_acc > best_val_acc and accelerator.is_main_process:
-        best_val_acc = val_acc
+    if val_f1 > best_val_f1 and accelerator.is_main_process:
+        best_val_f1 = val_f1
         save_checkpoint(clf, tokenizer, label2id, args.output_path)
     elif accelerator.is_main_process:
-        accelerator.print(f"  No improvement (best={best_val_acc:.4f})")
+        accelerator.print(f"  No improvement (best micro-F1={best_val_f1:.4f})")
 
-accelerator.print(f"\nDone — Best val acc: {best_val_acc:.4f}")
+accelerator.print(f"\nDone — Best val micro-F1: {best_val_f1:.4f}")
