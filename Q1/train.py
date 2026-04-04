@@ -146,24 +146,33 @@ kannada_label_map["/ಸ್ಥಳ/ದೇಶ/ರಾಜಧಾನ"] = "/location/cou
 hindi_train_data, hindi_val_data = split_data(hindi_train_data)
 kannada_train_data, kannada_val_data = split_data(kannada_train_data)
 
-train_dataset = REDataset(train_data, tokenizer, label2id, max_length=args.max_length, name="en_train")
-train_dataset.data.sort(key=lambda x: len(x["input_ids"]))
-val_dataset = REDataset(val_data, tokenizer, label2id, max_length=args.max_length, name="en_val")
+# English-only dataset
+en_train_dataset = REDataset(train_data, tokenizer, label2id, max_length=args.max_length, name="en_train")
+
+# Indic datasets
 hindi_train_dataset = REDataset(hindi_train_data, tokenizer, label2id, max_length=args.hindi_max_length, label_map=hindi_label_map, name="hi_train")
 kannada_train_dataset = REDataset(kannada_train_data, tokenizer, label2id, max_length=args.kannada_max_length, label_map=kannada_label_map, name="kn_train")
+
+# Mixed dataset (English + upsampled Indic)
+mixed_train_dataset = REDataset(train_data, tokenizer, label2id, max_length=args.max_length, name="en_train_mixed")
+mixed_train_dataset.data.extend(20 * hindi_train_dataset.data)
+mixed_train_dataset.data.extend(20 * kannada_train_dataset.data)
+
+# Val datasets
+val_dataset = REDataset(val_data, tokenizer, label2id, max_length=args.max_length, name="en_val")
 hindi_val_dataset = REDataset(hindi_val_data, tokenizer, label2id, max_length=args.hindi_max_length, label_map=hindi_label_map, name="hi_val")
 kannada_val_dataset = REDataset(kannada_val_data, tokenizer, label2id, max_length=args.kannada_max_length, label_map=kannada_label_map, name="kn_val")
 
-train_dataset.data.extend(20 * hindi_train_dataset.data)
-train_dataset.data.extend(20 * kannada_train_dataset.data)
-
 accelerator.print(f"\n─── Data ───")
-accelerator.print(f"Train: {len(train_dataset)} (en + 20x hi + 20x kn)")
+accelerator.print(f"English train: {len(en_train_dataset)}")
+accelerator.print(f"Mixed train: {len(mixed_train_dataset)} (en + 20x hi + 20x kn)")
 accelerator.print(f"Val: {len(val_dataset)} en, {len(hindi_val_dataset)} hi, {len(kannada_val_dataset)} kn")
 accelerator.print(f"Classes: {len(label2id)}")
+accelerator.print(f"Strategy: epoch 1 = English only (fast), epoch 2+ = mixed")
 
 collator = DataCollatorWithPadding(tokenizer=tokenizer)
-train_loader = DataLoader(train_dataset, batch_size=args.batch_size, shuffle=True, collate_fn=collator, num_workers=2, pin_memory=True)
+en_train_loader = DataLoader(en_train_dataset, batch_size=args.batch_size, shuffle=True, collate_fn=collator, num_workers=2, pin_memory=True)
+mixed_train_loader = DataLoader(mixed_train_dataset, batch_size=args.batch_size, shuffle=True, collate_fn=collator, num_workers=2, pin_memory=True)
 val_loader = DataLoader(val_dataset, batch_size=args.batch_size, shuffle=False, collate_fn=collator, num_workers=2, pin_memory=True)
 hindi_val_loader = DataLoader(hindi_val_dataset, batch_size=args.batch_size, shuffle=False, collate_fn=collator, num_workers=2, pin_memory=True)
 kannada_val_loader = DataLoader(kannada_val_dataset, batch_size=args.batch_size, shuffle=False, collate_fn=collator, num_workers=2, pin_memory=True)
@@ -182,10 +191,11 @@ optimizer = AdamW([
     {"params": clf.classifier.parameters(), "lr": args.cls_lr},
 ], weight_decay=0.01, eps=1e-6)
 
-scheduler = CosineAnnealingLR(optimizer, T_max=args.num_epochs * len(train_loader))
+total_steps = len(en_train_loader) + (args.num_epochs - 1) * len(mixed_train_loader)
+scheduler = CosineAnnealingLR(optimizer, T_max=total_steps)
 
-clf, optimizer, train_loader, val_loader, hindi_val_loader, kannada_val_loader, scheduler = accelerator.prepare(
-    clf, optimizer, train_loader, val_loader, hindi_val_loader, kannada_val_loader, scheduler
+clf, optimizer, en_train_loader, mixed_train_loader, val_loader, hindi_val_loader, kannada_val_loader, scheduler = accelerator.prepare(
+    clf, optimizer, en_train_loader, mixed_train_loader, val_loader, hindi_val_loader, kannada_val_loader, scheduler
 )
 
 total_params = sum(p.numel() for p in clf.parameters())
@@ -329,7 +339,13 @@ for epoch in range(args.num_epochs):
     accelerator.print(f"\nEpoch {epoch+1}/{args.num_epochs}")
     accelerator.print("-" * 50)
 
-    train_loss, train_acc = run_epoch(clf, train_loader, optimizer, scheduler)
+    if epoch == 0:
+        accelerator.print("  [English only]")
+        train_loss, train_acc = run_epoch(clf, en_train_loader, optimizer, scheduler)
+    else:
+        accelerator.print("  [Mixed: en + hi + kn]")
+        train_loss, train_acc = run_epoch(clf, mixed_train_loader, optimizer, scheduler)
+
     is_last = (epoch == args.num_epochs - 1)
     with torch.no_grad():
         val_f1 = run_eval(clf, val_loader, "En", verbose=is_last)
