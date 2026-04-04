@@ -1,10 +1,12 @@
-import torch
-import unicodedata
 from torch.utils.data import Dataset
 from torch import nn
+import torch
+import unicodedata
+
 
 def strip_accents(s):
     return "".join(c for c in unicodedata.normalize("NFKD", s) if not unicodedata.combining(c))
+
 
 def add_entity_markers(data_point, index):
     text = data_point["sentText"]
@@ -29,30 +31,28 @@ def add_entity_markers(data_point, index):
 
     return text + "<end_of_text>"
 
+
 class REDataset(Dataset):
-    def __init__(self, examples, tokenizer, label2id, max_length,label_map=None,name=""):
+    def __init__(self, examples, tokenizer, label2id, max_length, label_map=None, name=""):
         em2_close_id = tokenizer.convert_tokens_to_ids("[/EM2]")
         end_id = tokenizer.convert_tokens_to_ids("<end_of_text>")
         items = [(ex, j) for ex in examples for j in range(len(ex["relationMentions"]))]
 
         marked_texts = [add_entity_markers(ex, j) for ex, j in items]
-        if label_map is not None:
-            labels = [label2id[label_map[ex["relationMentions"][j]["label"]]] for ex, j in items]
-        else:
-            labels = [label2id[ex["relationMentions"][j]["label"]] for ex, j in items]
 
-        # Filter out empty/whitespace-only texts that crash the fast tokenizer
-        valid = [(i, t) for i, t in enumerate(marked_texts) if t.strip()]
-        if len(valid) < len(marked_texts):
-            print(f"Warning: filtered {len(marked_texts) - len(valid)} empty texts")
-        valid_indices, valid_texts = zip(*valid) if valid else ([], [])
-        valid_texts = list(valid_texts)
+        labels = []
+        for ex, j in items:
+            raw_label = ex["relationMentions"][j]["label"]
+            if label_map:
+                raw_label = label_map.get(raw_label, raw_label)
+            labels.append(label2id[raw_label])
 
-        encodings = tokenizer(valid_texts, truncation=True, max_length=max_length, padding=False)
+        encodings = tokenizer(marked_texts, truncation=True, max_length=max_length, padding=False)
+
         self.data = []
         skipped = 0
-        for enc_i, orig_i in enumerate(valid_indices):
-            ids = encodings["input_ids"][enc_i]
+        for i in range(len(marked_texts)):
+            ids = encodings["input_ids"][i]
             try:
                 em2_pos = ids.index(em2_close_id)
                 end_pos = ids.index(end_id)
@@ -61,13 +61,12 @@ class REDataset(Dataset):
                 continue
             self.data.append({
                 "input_ids": ids,
-                "attention_mask": encodings["attention_mask"][enc_i],
+                "attention_mask": encodings["attention_mask"][i],
                 "em2_close_position": em2_pos,
                 "end_position": end_pos,
-                "labels": labels[orig_i],
+                "labels": labels[i],
             })
-        print(f"Skipped {skipped} examples due to truncation. name is {name}" )
-       
+        print(f"[{name}] Skipped {skipped}/{len(items)} examples due to truncation")
 
     def __len__(self):
         return len(self.data)
@@ -77,11 +76,12 @@ class REDataset(Dataset):
 
 
 class QwenClassifier(nn.Module):
-    def __init__(self, base_model, d_model, num_classes, new_token_ids, tokenizer):
+    def __init__(self, base_model, d_model, num_classes, new_token_ids, tokenizer, head_type="linear"):
         super().__init__()
         self.base_model = base_model
         self.new_token_ids = new_token_ids
         self.og_vocab_size = base_model.config.vocab_size
+        self.head_type = head_type
 
         base_embeds = base_model.get_input_embeddings().weight.data
         self.new_embeds = nn.Embedding(len(new_token_ids), d_model)
@@ -92,10 +92,18 @@ class QwenClassifier(nn.Module):
             self.new_embeds.weight[3] = base_embeds[tokenizer.encode(")", add_special_tokens=False)[0]]
             self.new_embeds.weight[4] = base_embeds[tokenizer.eos_token_id]
 
-        self.classifier = nn.Linear(d_model * 2, num_classes)
+        if head_type == "mlp":
+            self.classifier = nn.Sequential(
+                nn.Linear(d_model * 2, d_model),
+                nn.GELU(),
+                nn.Dropout(0.1),
+                nn.Linear(d_model, num_classes),
+            )
+        else:
+            self.classifier = nn.Linear(d_model * 2, num_classes)
 
     def forward(self, input_ids, attention_mask, em2_close_position, end_position, **kwargs):
-        is_new = (input_ids >= self.og_vocab_size)
+        is_new = input_ids >= self.og_vocab_size
         safe_ids = torch.where(is_new, torch.zeros_like(input_ids), input_ids)
         embeds = self.base_model.get_input_embeddings()(safe_ids).detach()
 

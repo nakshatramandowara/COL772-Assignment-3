@@ -4,7 +4,7 @@ from torch.utils.data import DataLoader
 from torch.optim import AdamW
 from torch.optim.lr_scheduler import CosineAnnealingLR
 from accelerate import Accelerator
-from sklearn.metrics import f1_score
+from sklearn.metrics import f1_score, classification_report
 from util import REDataset, QwenClassifier
 import torch
 import argparse
@@ -20,27 +20,36 @@ import random
 model_name = "Qwen/Qwen2.5-1.5B"
 
 parser = argparse.ArgumentParser()
-parser.add_argument("--max_length", type=int, default=256)
-parser.add_argument("--hindi_max_length", type=int, default=384)
+parser.add_argument("--max_length", type=int, default=156)
+parser.add_argument("--hindi_max_length", type=int, default=400)
 parser.add_argument("--kannada_max_length", type=int, default=512)
-parser.add_argument("--batch_size", type=int, default=16)
-parser.add_argument("--num_epochs", type=int, default=5)
+parser.add_argument("--batch_size", type=int, default=15)
+parser.add_argument("--num_epochs", type=int, default=3)
 parser.add_argument("--train_path", type=str, default="en_sft_dataset/train.jsonl")
 parser.add_argument("--val_path", type=str, default="en_sft_dataset/valid.jsonl")
 parser.add_argument("--label2id_path", type=str, default="output/label2id.json")
 parser.add_argument("--output_path", type=str, default="output")
-parser.add_argument("--accumulation_steps", type=int, default=1)
+parser.add_argument("--accumulation_steps", type=int, default=4)
+parser.add_argument("--lora_lr", type=float, default=2e-4)
+parser.add_argument("--embed_lr", type=float, default=1e-4)
+parser.add_argument("--cls_lr", type=float, default=1e-3)
+parser.add_argument("--lora_layers", type=int, default=8)
+parser.add_argument("--lora_targets", type=str, default="qv", choices=["qv", "qkvo"])
+parser.add_argument("--head_type", type=str, default="linear", choices=["linear", "mlp"])
+parser.add_argument("--run_name", type=str, default="default")
 args = parser.parse_args()
 
 accelerator = Accelerator(mixed_precision="fp16", gradient_accumulation_steps=args.accumulation_steps)
 
-accelerator.print(f"\n─── Config ───")
+accelerator.print(f"\n─── Config [{args.run_name}] ───")
 accelerator.print(f"Model: {model_name}")
 accelerator.print(f"Max length: en={args.max_length}, hi={args.hindi_max_length}, kn={args.kannada_max_length}")
-accelerator.print(f"Batch size per GPU: {args.batch_size}")
-accelerator.print(f"Num GPUs: {accelerator.num_processes}")
-accelerator.print(f"Effective batch size: {args.batch_size * accelerator.num_processes}")
+accelerator.print(f"Batch size per GPU: {args.batch_size}, accum: {args.accumulation_steps}")
+accelerator.print(f"Effective batch size: {args.batch_size * accelerator.num_processes * args.accumulation_steps}")
 accelerator.print(f"Epochs: {args.num_epochs}")
+accelerator.print(f"LR: lora={args.lora_lr}, embed={args.embed_lr}, cls={args.cls_lr}")
+accelerator.print(f"LoRA: {args.lora_layers} layers, targets={args.lora_targets}")
+accelerator.print(f"Head: {args.head_type}")
 
 
 # ─── Tokenizer + Model ───
@@ -53,12 +62,14 @@ model = AutoModel.from_pretrained(model_name, torch_dtype=torch.float16)
 special_tokens = {"additional_special_tokens": ["[EM1]", "[/EM1]", "[EM2]", "[/EM2]", "<end_of_text>"]}
 tokenizer.add_special_tokens(special_tokens)
 
-lora_layers = 8
 num_layers = 28
 target_modules = []
-for i in range(num_layers - lora_layers, num_layers):
+for i in range(num_layers - args.lora_layers, num_layers):
     target_modules.append(f"layers.{i}.self_attn.q_proj")
     target_modules.append(f"layers.{i}.self_attn.v_proj")
+    if args.lora_targets == "qkvo":
+        target_modules.append(f"layers.{i}.self_attn.k_proj")
+        target_modules.append(f"layers.{i}.self_attn.o_proj")
 
 lora_config = LoraConfig(
     r=16, lora_alpha=32, target_modules=target_modules,
@@ -161,12 +172,13 @@ kannada_val_loader = DataLoader(kannada_val_dataset, batch_size=args.batch_size,
 clf = QwenClassifier(
     base_model=model, d_model=model.config.hidden_size,
     num_classes=len(label2id), new_token_ids=new_token_ids, tokenizer=tokenizer,
+    head_type=args.head_type,
 )
 clf = torch.compile(clf)
 optimizer = AdamW([
-    {"params": clf.base_model.parameters(), "lr": 2e-4},
-    {"params": clf.new_embeds.parameters(), "lr": 1e-4},
-    {"params": clf.classifier.parameters(), "lr": 1e-3},
+    {"params": clf.base_model.parameters(), "lr": args.lora_lr},
+    {"params": clf.new_embeds.parameters(), "lr": args.embed_lr},
+    {"params": clf.classifier.parameters(), "lr": args.cls_lr},
 ], weight_decay=0.01, eps=1e-6)
 
 scheduler = CosineAnnealingLR(optimizer, T_max=args.num_epochs * len(train_loader))
@@ -184,6 +196,7 @@ accelerator.print(f"Total: {total_params:,} | Trainable: {trainable_params:,} ({
 # ─── F1 setup ───
 na_label_id = label2id.get("NA", None)
 non_na_label_ids = [v for k, v in label2id.items() if k != "NA"]
+id2label = {v: k for k, v in label2id.items()}
 
 
 # ─── Train ───
@@ -234,7 +247,7 @@ def run_epoch(clf, loader, optimizer, scheduler):
 
 
 # ─── Eval ───
-def run_eval(clf, loader, name="Val"):
+def run_eval(clf, loader, name="Val", verbose=False):
     clf.eval()
     all_preds = []
     all_labels = []
@@ -255,10 +268,15 @@ def run_eval(clf, loader, name="Val"):
     acc = sum(p == l for p, l in zip(all_preds, all_labels)) / len(all_labels)
     avg_loss = total_loss / len(loader)
     accelerator.print(f"  {name}: loss={avg_loss:.4f} acc={acc:.4f} micro-F1={micro:.4f} macro-F1={macro:.4f}")
-    from sklearn.metrics import classification_report
-    id2label = {v: k for k, v in label2id.items()}
-    report = classification_report(all_labels, all_preds, target_names=[id2label[i] for i in range(len(id2label))], zero_division=0)
-    accelerator.print(report)
+
+    if verbose:
+        report = classification_report(
+            all_labels, all_preds,
+            target_names=[id2label[i] for i in range(len(id2label))],
+            zero_division=0
+        )
+        accelerator.print(report)
+
     return micro
 
 
@@ -277,6 +295,7 @@ def save_checkpoint(clf, tokenizer, label2id, path):
         "new_embeds": model_to_save.new_embeds.state_dict(),
         "classifier": model_to_save.classifier.state_dict(),
         "new_token_ids": model_to_save.new_token_ids,
+        "head_type": args.head_type,
     }, os.path.join(path, "head.pt"))
     json.dump(label2id, open(os.path.join(path, "label2id.json"), "w"))
     accelerator.print(f"  Saved checkpoint to {path}")
@@ -291,9 +310,11 @@ def load_checkpoint(path, device):
     base = AutoModel.from_pretrained(model_name, torch_dtype=torch.float16)
     lora_model = PeftModel.from_pretrained(base, os.path.join(path, "lora_adapter"))
     head_ckpt = torch.load(os.path.join(path, "head.pt"), map_location=device)
+    head_type = head_ckpt.get("head_type", "linear")
     clf = QwenClassifier(
         lora_model, base.config.hidden_size,
         num_classes=len(label2id), new_token_ids=head_ckpt["new_token_ids"], tokenizer=tok,
+        head_type=head_type,
     ).to(device)
     clf.new_embeds.load_state_dict(head_ckpt["new_embeds"])
     clf.classifier.load_state_dict(head_ckpt["classifier"])
@@ -301,17 +322,18 @@ def load_checkpoint(path, device):
 
 
 # ─── Main Loop ───
-accelerator.print(f"\n─── Training ───")
+accelerator.print(f"\n─── Training [{args.run_name}] ───")
 best_val_f1 = 0.0
 for epoch in range(args.num_epochs):
     accelerator.print(f"\nEpoch {epoch+1}/{args.num_epochs}")
     accelerator.print("-" * 50)
 
     train_loss, train_acc = run_epoch(clf, train_loader, optimizer, scheduler)
+    is_last = (epoch == args.num_epochs - 1)
     with torch.no_grad():
-        val_f1 = run_eval(clf, val_loader, "En")
-        run_eval(clf, hindi_val_loader, "Hi")
-        run_eval(clf, kannada_val_loader, "Kn")
+        val_f1 = run_eval(clf, val_loader, "En", verbose=is_last)
+        run_eval(clf, hindi_val_loader, "Hi", verbose=is_last)
+        run_eval(clf, kannada_val_loader, "Kn", verbose=is_last)
 
     if val_f1 > best_val_f1 and accelerator.is_main_process:
         best_val_f1 = val_f1
@@ -319,4 +341,4 @@ for epoch in range(args.num_epochs):
     elif accelerator.is_main_process:
         accelerator.print(f"  No improvement (best micro-F1={best_val_f1:.4f})")
 
-accelerator.print(f"\nDone — Best val micro-F1: {best_val_f1:.4f}")
+accelerator.print(f"\n[{args.run_name}] Done — Best val micro-F1: {best_val_f1:.4f}")
