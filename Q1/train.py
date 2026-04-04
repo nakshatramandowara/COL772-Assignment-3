@@ -23,6 +23,7 @@ device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 print(f"Device: {device}")
 if device.type == "cuda":
     print(f"GPU: {torch.cuda.get_device_name(0)}")
+    print(f"GPU count: {torch.cuda.device_count()}")
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--max_length", type=int, default=256)
@@ -116,7 +117,6 @@ class REDataset(Dataset):
         for i in range(len(marked_texts)):
             input_ids = encodings["input_ids"][i]
             attention_mask = encodings["attention_mask"][i]
-            # Construct the final instance
             self.data.append({"input_ids": input_ids,"attention_mask": attention_mask,
                 "em2_close_position": input_ids.index(self.em2_close_id),
                 "end_position": input_ids.index(self.end_id),
@@ -131,7 +131,7 @@ class REDataset(Dataset):
 
 # ─── Model ───
 class QwenClassifier(nn.Module):
-    def __init__(self, base_model, d_model, num_classes, new_token_ids,tokenizer):
+    def __init__(self, base_model, d_model, num_classes, new_token_ids, tokenizer):
         super().__init__()
         self.base_model = base_model
         base_embeds = base_model.get_input_embeddings().weight.data
@@ -139,36 +139,35 @@ class QwenClassifier(nn.Module):
         self.og_vocab_size = base_model.config.vocab_size
         self.new_embeds = nn.Embedding(len(new_token_ids), d_model)
         with torch.no_grad():
-            self.new_embeds.weight[0] = base_embeds[tokenizer.encode("[", add_special_tokens=False)[0]]  # [EM1]
-            self.new_embeds.weight[1] = base_embeds[tokenizer.encode("]", add_special_tokens=False)[0]]  # [/EM1]
-            self.new_embeds.weight[2] = base_embeds[tokenizer.encode("(", add_special_tokens=False)[0]]  # [EM2]
-            self.new_embeds.weight[3] = base_embeds[tokenizer.encode(")", add_special_tokens=False)[0]]  # [/EM2]
+            self.new_embeds.weight[0] = base_embeds[tokenizer.encode("[", add_special_tokens=False)[0]]
+            self.new_embeds.weight[1] = base_embeds[tokenizer.encode("]", add_special_tokens=False)[0]]
+            self.new_embeds.weight[2] = base_embeds[tokenizer.encode("(", add_special_tokens=False)[0]]
+            self.new_embeds.weight[3] = base_embeds[tokenizer.encode(")", add_special_tokens=False)[0]]
             self.new_embeds.weight[4] = base_embeds[tokenizer.eos_token_id]
         self.classifier = nn.Linear(d_model * 2, num_classes)
 
-    def forward(self, batch):
-        input_ids = batch["input_ids"]
-        attention_mask = batch["attention_mask"]
-
+    def forward(self, input_ids, attention_mask, em2_close_position, end_position, **kwargs):
         is_new_token = (input_ids >= self.og_vocab_size)
         safe_input_ids = torch.where(is_new_token, torch.zeros_like(input_ids), input_ids)
-    
-        # Get base embeddings
         sentence_embeds = self.base_model.get_input_embeddings()(safe_input_ids).detach()
 
-        # Mask in the new embeddings dynamically
         local_indices = torch.clamp(input_ids - self.og_vocab_size, min=0)
         new_embeds = self.new_embeds(local_indices)
-        sentence_embeds[is_new_token] = new_embeds.to(sentence_embeds.dtype)
+        sentence_embeds = torch.where(
+            is_new_token.unsqueeze(-1),
+            new_embeds.to(sentence_embeds.dtype),
+            sentence_embeds
+        )
 
         outputs = self.base_model(
             inputs_embeds=sentence_embeds,
-            attention_mask=attention_mask,)
+            attention_mask=attention_mask,
+        )
         hidden_states = outputs.last_hidden_state
 
         batch_indices = torch.arange(hidden_states.size(0), device=hidden_states.device)
-        em2_vectors = hidden_states[batch_indices, batch["em2_close_position"]]
-        end_vectors = hidden_states[batch_indices, batch["end_position"]]
+        em2_vectors = hidden_states[batch_indices, em2_close_position]
+        end_vectors = hidden_states[batch_indices, end_position]
 
         pooled_representation = torch.cat([em2_vectors, end_vectors], dim=-1)
         return self.classifier(pooled_representation.float())
@@ -200,8 +199,8 @@ for label, count in train_label_counts.most_common():
 
 
 collator = DataCollatorWithPadding(tokenizer=tokenizer)
-train_loader = DataLoader(train_dataset, batch_size=args.batch_size, shuffle=True, collate_fn=collator,num_workers=2,pin_memory=True)
-val_loader = DataLoader(val_dataset, batch_size=args.batch_size, shuffle=False, collate_fn=collator,num_workers=2,pin_memory=True)
+train_loader = DataLoader(train_dataset, batch_size=args.batch_size, shuffle=True, collate_fn=collator, num_workers=2, pin_memory=True)
+val_loader = DataLoader(val_dataset, batch_size=args.batch_size, shuffle=False, collate_fn=collator, num_workers=2, pin_memory=True)
 print(f"Train batches: {len(train_loader)}, Val batches: {len(val_loader)}")
 
 # ─── Init ───
@@ -215,23 +214,32 @@ clf = QwenClassifier(
 
 clf = clf.to(device)
 
+# Wrap in DataParallel if multiple GPUs available
+use_dp = torch.cuda.device_count() > 1
+if use_dp:
+    clf = nn.DataParallel(clf)
+    print(f"Using DataParallel with {torch.cuda.device_count()} GPUs")
+
+# Access the underlying model (unwrap DataParallel if needed)
+clf_unwrapped = clf.module if use_dp else clf
+
 total_params = sum(p.numel() for p in clf.parameters())
 trainable_params = sum(p.numel() for p in clf.parameters() if p.requires_grad)
 print(f"\n─── Model ───")
 print(f"Total params: {total_params:,}")
 print(f"Trainable params: {trainable_params:,} ({100*trainable_params/total_params:.2f}%)")
-print(f"Classifier head: {clf.classifier.in_features} -> {clf.classifier.out_features}")
-print(f"New embeds: {clf.new_embeds.num_embeddings} x {clf.new_embeds.embedding_dim}")
+print(f"Classifier head: {clf_unwrapped.classifier.in_features} -> {clf_unwrapped.classifier.out_features}")
+print(f"New embeds: {clf_unwrapped.new_embeds.num_embeddings} x {clf_unwrapped.new_embeds.embedding_dim}")
 
 if device.type == "cuda":
     print(f"GPU memory allocated: {torch.cuda.memory_allocated()/1e9:.2f} GB")
     print(f"GPU memory reserved: {torch.cuda.memory_reserved()/1e9:.2f} GB")
 
 optimizer = AdamW([
-    {"params": clf.base_model.parameters(), "lr": 2e-4},
-    {"params": clf.new_embeds.parameters(), "lr": 1e-4},
-    {"params": clf.classifier.parameters(), "lr": 1e-3},
-], weight_decay=0.01, fused=True,eps=1e-6)
+    {"params": clf_unwrapped.base_model.parameters(), "lr": 2e-4},
+    {"params": clf_unwrapped.new_embeds.parameters(), "lr": 1e-4},
+    {"params": clf_unwrapped.classifier.parameters(), "lr": 1e-3},
+], weight_decay=0.01, fused=True, eps=1e-6)
 
 scheduler = CosineAnnealingLR(optimizer, T_max=args.num_epochs * len(train_loader))
 scaler = GradScaler()
@@ -250,10 +258,11 @@ def run_epoch(clf, loader, optimizer=None, scheduler=None):
 
     for step, batch in enumerate(loader):
         batch = {k: v.to(device) for k, v in batch.items()}
+        labels = batch.pop("labels")
 
         with autocast(device_type="cuda", dtype=torch.float16):
-            logits = clf(batch)
-            loss = F.cross_entropy(logits, batch["labels"],label_smoothing=0.05)
+            logits = clf(**batch)
+            loss = F.cross_entropy(logits, labels, label_smoothing=0.05)
 
         if is_training:
             scaled_loss = loss / args.accumulation_steps
@@ -268,8 +277,8 @@ def run_epoch(clf, loader, optimizer=None, scheduler=None):
                 scheduler.step()
 
         total_loss += loss.item()
-        correct += (logits.argmax(dim=-1) == batch["labels"]).sum().item()
-        total += batch["labels"].size(0)
+        correct += (logits.argmax(dim=-1) == labels).sum().item()
+        total += labels.size(0)
 
         if step % 200 == 0:
             lr = optimizer.param_groups[0]["lr"] if optimizer else 0
@@ -300,7 +309,6 @@ def save_checkpoint(clf, tokenizer, label2id, path):
     }, os.path.join(path, "head.pt"))
     json.dump(label2id, open(os.path.join(path, "label2id.json"), "w"))
 
-    # Print saved file sizes
     adapter_path = os.path.join(path, "lora_adapter")
     for f in os.listdir(adapter_path):
         fpath = os.path.join(adapter_path, f)
@@ -313,7 +321,6 @@ def save_checkpoint(clf, tokenizer, label2id, path):
 
 def load_checkpoint(path, device):
     tok = AutoTokenizer.from_pretrained(os.path.join(path, "tokenizer"))
-    # Explicitly enforce padding rules for inference
     tok.pad_token = tok.eos_token
     tok.padding_side = "right"
     with open(os.path.join(path, "label2id.json"), "r") as f:
