@@ -255,6 +255,7 @@ def run_epoch(clf, loader, optimizer=None, scheduler=None):
     correct = 0
     total = 0
     start_time = time.time()
+    last_log_time = time.time()
 
     for step, batch in enumerate(loader):
         batch = {k: v.to(device) for k, v in batch.items()}
@@ -281,12 +282,16 @@ def run_epoch(clf, loader, optimizer=None, scheduler=None):
         total += labels.size(0)
 
         if step % 100 == 0:
+            now = time.time()
+            step_time = 0 if step == 0 else now - last_log_time
+            last_log_time = now
             lr = optimizer.param_groups[0]["lr"] if optimizer else 0
-            elapsed = time.time() - start_time
+            elapsed = now - start_time
             samples_per_sec = total / elapsed if elapsed > 0 else 0
             print(f"  {phase} step {step}/{len(loader)} — "
                   f"loss: {loss.item():.4f} — acc: {correct/total:.4f} — "
-                  f"lr: {lr:.2e} — {samples_per_sec:.0f} samples/s")
+                  f"lr: {lr:.2e} — {samples_per_sec:.0f} samples/s — "
+                  f"last 100 steps: {step_time:.1f}s")
 
     elapsed = time.time() - start_time
     avg_loss = total_loss / len(loader)
