@@ -30,14 +30,14 @@ def add_entity_markers(data_point, index):
     return text + "<end_of_text>"
 
 class REDataset(Dataset):
-    def __init__(self, examples, tokenizer, label2id, max_length,map=None):
+    def __init__(self, examples, tokenizer, label2id, max_length,label_map=None):
         em2_close_id = tokenizer.convert_tokens_to_ids("[/EM2]")
         end_id = tokenizer.convert_tokens_to_ids("<end_of_text>")
         items = [(ex, j) for ex in examples for j in range(len(ex["relationMentions"]))]
 
         marked_texts = [add_entity_markers(ex, j) for ex, j in items]
         if map is not None:
-            labels = [label2id[map[ex["relationMentions"][j]["label"]]] for ex, j in items]
+            labels = [label2id[label_map[ex["relationMentions"][j]["label"]]] for ex, j in items]
         else:
             labels = [label2id[ex["relationMentions"][j]["label"]] for ex, j in items]
         encodings = tokenizer(marked_texts, truncation=True, max_length=max_length, padding=False)
