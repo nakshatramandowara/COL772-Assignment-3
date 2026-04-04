@@ -188,7 +188,7 @@ print(f"Raw sentences — train: {len(train_data)}, val: {len(val_data)}")
 print(f"Flattened examples — train: {len(train_dataset)}, val: {len(val_dataset)}")
 print(f"Number of classes: {len(label2id)}")
 
-train_label_counts = Counter([item[0]["relationMentions"][item[1]]["label"] for item in train_dataset.items])
+train_label_counts = Counter([item["labels"] for item in train_dataset.data])
 print(f"Train label distribution:")
 for label, count in train_label_counts.most_common():
     print(f"  {label}: {count} ({100*count/len(train_dataset):.1f}%)")
