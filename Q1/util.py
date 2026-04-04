@@ -36,7 +36,7 @@ class REDataset(Dataset):
         items = [(ex, j) for ex in examples for j in range(len(ex["relationMentions"]))]
 
         marked_texts = [add_entity_markers(ex, j) for ex, j in items]
-        if map is not None:
+        if label_map is not None:
             labels = [label2id[label_map[ex["relationMentions"][j]["label"]]] for ex, j in items]
         else:
             labels = [label2id[ex["relationMentions"][j]["label"]] for ex, j in items]
