@@ -36,7 +36,6 @@ model = AutoModelForCausalLM.from_pretrained(model_name, torch_dtype=torch.float
 
 special_tokens = {"additional_special_tokens": ["[EM1]", "[/EM1]", "[EM2]", "[/EM2]", "<end_of_text>"]}
 tokenizer.add_special_tokens(special_tokens)
-model.resize_token_embeddings(len(tokenizer))
 
 lora_layers = 8
 num_layers=28
@@ -120,7 +119,7 @@ class QwenClassifier(nn.Module):
         super().__init__()
         self.base_model = base_model
         self.new_token_ids = new_token_ids
-        self.og_vocab_size = base_model.config.vocab_size - len(new_token_ids)
+        self.og_vocab_size = base_model.config.vocab_size 
         self.new_embeds = nn.Embedding(len(new_token_ids), d_model)
         nn.init.normal_(self.new_embeds.weight, std=0.02)
         self.classifier = nn.Linear(d_model * 2, num_classes)
@@ -129,14 +128,16 @@ class QwenClassifier(nn.Module):
         input_ids = batch["input_ids"]
         attention_mask = batch["attention_mask"]
 
-        sentence_embeds = self.base_model.get_input_embeddings()(input_ids).detach()
-
         is_new_token = (input_ids >= self.og_vocab_size)
-        local_indices = input_ids[is_new_token] - self.og_vocab_size
-        to_learn_embeds = self.new_embeds(local_indices)
 
-        sentence_embeds = sentence_embeds.clone()
-        sentence_embeds[is_new_token] = to_learn_embeds.to(sentence_embeds.dtype)
+        safe_input_ids = input_ids.clone()
+        safe_input_ids[is_new_token] = 0  # Point to a valid token for embedding lookup
+        sentence_embeds = self.base_model.get_input_embeddings()(safe_input_ids).detach()
+       
+        
+        local_indices = input_ids[is_new_token] - self.og_vocab_size
+        new_embeds = self.new_embeds(local_indices)
+        sentence_embeds[is_new_token] = new_embeds.to(sentence_embeds.dtype)
 
         outputs = self.base_model(
             inputs_embeds=sentence_embeds,
