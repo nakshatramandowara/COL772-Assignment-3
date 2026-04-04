@@ -55,8 +55,8 @@ lora_layers = 8
 num_layers = 28
 target_modules = []
 for i in range(num_layers - lora_layers, num_layers):
-    target_modules.append(f"model.layers.{i}.self_attn.q_proj")
-    target_modules.append(f"model.layers.{i}.self_attn.v_proj")
+    target_modules.append(f"layers.{i}.self_attn.q_proj")
+    target_modules.append(f"layers.{i}.self_attn.v_proj")
 
 lora_config = LoraConfig(
     r=16,
