@@ -130,6 +130,7 @@ hindi_label_map = json.load(open("sft_dataset/hi_map.json"))
 hindi_label_map = {v: k for k, v in hindi_label_map.items()}
 kannada_label_map = json.load(open("sft_dataset/kn_map.json"))
 kannada_label_map = {v: k for k, v in kannada_label_map.items()}
+kannada_label_map["/ಸ್ಥಳ/ದೇಶ/ರಾಜಧಾನ"] = "/location/country/capital"  # fix typo in data
 
 hindi_train_data, hindi_val_data = split_data(hindi_train_data)
 kannada_train_data, kannada_val_data = split_data(kannada_train_data)
