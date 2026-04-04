@@ -46,10 +46,6 @@ print(f"Effective batch size: {args.batch_size * args.accumulation_steps}")
 # ─── Tokenizer + Model ───
 print(f"\n─── Loading model ───")
 tokenizer = AutoTokenizer.from_pretrained(model_name)
-for ch in ['[', ']', '(', ')', '<', '>', '{', '}', '«', '»', '【', '】', '<|endoftext|>']:
-    ids = tokenizer.encode(ch, add_special_tokens=False)
-    print(f"  {ch} → {ids} (single={len(ids)==1})")
-print(tokenizer.eos_token, tokenizer.eos_token_id)
 model = AutoModelForCausalLM.from_pretrained(model_name, torch_dtype=torch.float16)
 
 special_tokens = {"additional_special_tokens": ["[EM1]", "[/EM1]", "[EM2]", "[/EM2]", "<end_of_text>"]}
@@ -109,27 +105,24 @@ def add_entity_markers(data_point, index):
 
 class REDataset(Dataset):
     def __init__(self, examples, tokenizer, label2id, max_length):
-        self.tokenizer = tokenizer
-        self.label2id = label2id
-        self.examples = examples
-        self.max_length = max_length
         self.em2_close_id = tokenizer.convert_tokens_to_ids("[/EM2]")
         self.end_id = tokenizer.convert_tokens_to_ids("<end_of_text>")
-        self.items = [(ex, j) for ex in self.examples for j in range(len(ex["relationMentions"]))]
+        items = [(ex, j) for ex in examples for j in range(len(ex["relationMentions"]))]
+        self.data=[]
+        for ex, j in items:
+            marked_text = add_entity_markers(ex, j)
+            encoding = tokenizer(marked_text, truncation=True, max_length=max_length)
+            input_ids = encoding["input_ids"]
+            encoding["em2_close_position"] = input_ids.index(self.em2_close_id)
+            encoding["end_position"] = input_ids.index(self.end_id)
+            encoding["labels"] = label2id[ex["relationMentions"][j]["label"]]
+            self.data.append(encoding)
 
     def __len__(self):
-        return len(self.items)
+        return len(self.data)
 
     def __getitem__(self, idx):
-        ex, j = self.items[idx]
-        marked_text = add_entity_markers(ex, j)
-        encoding = self.tokenizer(marked_text, truncation=True, max_length=self.max_length)
-
-        input_ids = encoding["input_ids"]
-        encoding["em2_close_position"] = input_ids.index(self.em2_close_id)
-        encoding["end_position"] = input_ids.index(self.end_id)
-        encoding["labels"] = self.label2id[ex["relationMentions"][j]["label"]]
-        return encoding
+        return self.data[idx]
 
 
 # ─── Model ───
@@ -165,10 +158,8 @@ class QwenClassifier(nn.Module):
 
         outputs = self.base_model(
             inputs_embeds=sentence_embeds,
-            attention_mask=attention_mask,
-            output_hidden_states=True,
-        )
-        hidden_states = outputs.hidden_states[-1]
+            attention_mask=attention_mask,)
+        hidden_states = outputs.last_hidden_state
 
         batch_indices = torch.arange(hidden_states.size(0), device=hidden_states.device)
         em2_vectors = hidden_states[batch_indices, batch["em2_close_position"]]
@@ -212,8 +203,8 @@ for i in range(min(3, len(train_dataset))):
     print(f"  [{i}] label={label} | len={len(tokens['input_ids'])} | {marked[:120]}...")
 
 collator = DataCollatorWithPadding(tokenizer=tokenizer)
-train_loader = DataLoader(train_dataset, batch_size=args.batch_size, shuffle=True, collate_fn=collator)
-val_loader = DataLoader(val_dataset, batch_size=args.batch_size, shuffle=False, collate_fn=collator)
+train_loader = DataLoader(train_dataset, batch_size=args.batch_size, shuffle=True, collate_fn=collator,num_workers=2,pin_memory=True)
+val_loader = DataLoader(val_dataset, batch_size=args.batch_size, shuffle=False, collate_fn=collator,num_workers=2,pin_memory=True)
 print(f"Train batches: {len(train_loader)}, Val batches: {len(val_loader)}")
 
 # ─── Init ───
@@ -243,7 +234,7 @@ optimizer = AdamW([
     {"params": clf.base_model.parameters(), "lr": 2e-4},
     {"params": clf.new_embeds.parameters(), "lr": 1e-4},
     {"params": clf.classifier.parameters(), "lr": 1e-3},
-], weight_decay=0.01, fused=True)
+], weight_decay=0.01, fused=True,eps=1e-6)
 
 scheduler = CosineAnnealingLR(optimizer, T_max=args.num_epochs * len(train_loader))
 scaler = GradScaler()
@@ -265,7 +256,7 @@ def run_epoch(clf, loader, optimizer=None, scheduler=None):
 
         with autocast(device_type="cuda", dtype=torch.float16):
             logits = clf(batch)
-            loss = F.cross_entropy(logits, batch["labels"])
+            loss = F.cross_entropy(logits, batch["labels"],label_smoothing=0.05)
 
         if is_training:
             scaled_loss = loss / args.accumulation_steps
