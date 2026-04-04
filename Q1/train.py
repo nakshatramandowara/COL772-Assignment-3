@@ -1,4 +1,4 @@
-from transformers import AutoTokenizer, AutoModelForCausalLM, DataCollatorWithPadding
+from transformers import AutoTokenizer, AutoModel, DataCollatorWithPadding
 from peft import LoraConfig, get_peft_model, PeftModel
 from torch.utils.data import Dataset, DataLoader
 from torch.optim import AdamW
@@ -46,7 +46,7 @@ print(f"Effective batch size: {args.batch_size * args.accumulation_steps}")
 # ─── Tokenizer + Model ───
 print(f"\n─── Loading model ───")
 tokenizer = AutoTokenizer.from_pretrained(model_name)
-model = AutoModelForCausalLM.from_pretrained(model_name, torch_dtype=torch.float16)
+model = AutoModel.from_pretrained(model_name, torch_dtype=torch.float16)
 
 special_tokens = {"additional_special_tokens": ["[EM1]", "[/EM1]", "[EM2]", "[/EM2]", "<end_of_text>"]}
 tokenizer.add_special_tokens(special_tokens)
@@ -64,7 +64,7 @@ lora_config = LoraConfig(
     target_modules=target_modules,
     lora_dropout=0.05,
     bias="none",
-    task_type="CAUSAL_LM",
+    task_type="FEATURE_EXTRACTION",
 )
 model = get_peft_model(model, lora_config)
 model.print_trainable_parameters()
@@ -313,7 +313,7 @@ def load_checkpoint(path, device):
     tok.padding_side = "right"
     with open(os.path.join(path, "label2id.json"), "r") as f:
         label2id = json.load(f)
-    base = AutoModelForCausalLM.from_pretrained(model_name, torch_dtype=torch.float16)
+    base = AutoModel.from_pretrained(model_name, torch_dtype=torch.float16)
     lora_model = PeftModel.from_pretrained(base, os.path.join(path, "lora_adapter"))
 
     head_ckpt = torch.load(os.path.join(path, "head.pt"), map_location=device)
