@@ -289,8 +289,15 @@ def run_epoch(clf, loader, optimizer=None, scheduler=None):
 
 
 # ─── Save/Load ───
+
 def save_checkpoint(clf, tokenizer, label2id, path):
-    model_to_save = accelerator.unwrap_model(clf)
+    # 1. Tell Accelerate to unwrap DDP, but LEAVE the compile wrapper alone to avoid the KeyError
+    model_to_save = accelerator.unwrap_model(clf, keep_torch_compile=True)
+    
+    # 2. Manually and safely unwrap the torch.compile layer
+    if hasattr(model_to_save, "_orig_mod"):
+        model_to_save = model_to_save._orig_mod
+        
     os.makedirs(path, exist_ok=True)
     model_to_save.base_model.save_pretrained(os.path.join(path, "lora_adapter"))
     tokenizer.save_pretrained(os.path.join(path, "tokenizer"))
@@ -301,7 +308,6 @@ def save_checkpoint(clf, tokenizer, label2id, path):
     }, os.path.join(path, "head.pt"))
     json.dump(label2id, open(os.path.join(path, "label2id.json"), "w"))
     accelerator.print(f"  Saved checkpoint to {path}")
-
 
 def load_checkpoint(path, device):
     tok = AutoTokenizer.from_pretrained(os.path.join(path, "tokenizer"))
