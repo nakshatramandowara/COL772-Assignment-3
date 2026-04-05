@@ -264,7 +264,7 @@ def enforce_label(raw_output):
 
 # ─── Load Test Data ───
 print(f"Loading test data from {args.test_file}...")
-test_data = load_jsonl(args.test_file)
+test_data = load_jsonl(args.test_file)[:500]  # Limit to 500 for faster testing
 print(f"Test sentences: {len(test_data)}")
 
 # ─── Build All Prompts (Batched Retrieval) ───
