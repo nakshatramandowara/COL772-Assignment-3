@@ -14,6 +14,7 @@ import faiss
 from difflib import get_close_matches
 from vllm import LLM, SamplingParams
 from sklearn.feature_extraction.text import TfidfVectorizer
+from tqdm import tqdm
 
 random.seed(42)
 
@@ -183,11 +184,12 @@ LANG_TRAIN_FILES = {
 if args.lang == "en":
     lang_data = load_jsonl(os.path.join("en_sft_dataset", "train.jsonl"))
     lang_demos = flatten_to_pairs(lang_data)  # no label_map needed
-    if len(lang_demos) > 10000:
-        lang_demos = random.sample(lang_demos, 10000)
 else:
     lang_data = load_jsonl(os.path.join(args.data_dir, LANG_TRAIN_FILES[args.lang]))
     lang_demos = flatten_to_pairs(lang_data, label_map=lang_to_en)
+
+if len(lang_demos) > 5000:
+    lang_demos = random.sample(lang_demos, 5000)
 
 print(f"Demo pool: {len(lang_demos)} {args.lang} + {len(golden_en_demos)} golden en")
 
@@ -303,22 +305,49 @@ print(f"Loading test data from {args.test_file}...")
 test_data = load_jsonl(args.test_file)
 print(f"Test sentences: {len(test_data)}")
 
-# ─── Build All Prompts ───
+# ─── Build All Prompts (Batched Retrieval) ───
 print("Building prompts...")
 all_prompts = []
 prompt_map = []  # (sentence_idx, mention_idx)
 
-for sent_idx, entry in enumerate(test_data):
+# Collect all test queries first
+test_sentences = []
+test_entries = []  # (sent_idx, mention_idx, sentText, em1, em2)
+for sent_idx, entry in enumerate(tqdm(test_data, desc="Collecting queries")):
     for mention_idx, rm in enumerate(entry.get("relationMentions", [])):
-        # Prioritize target language demos, fill remainder with English
-        num_lang = min(args.num_demos, len(lang_demos))
-        num_en = min(args.max_en_demos, args.num_demos - num_lang)
+        test_sentences.append(entry["sentText"])
+        test_entries.append((sent_idx, mention_idx, entry["sentText"], rm["em1Text"], rm["em2Text"]))
 
-        demos = retrieve_demos(entry["sentText"], num_lang, num_en)
-        messages = build_prompt(entry["sentText"], rm["em1Text"], rm["em2Text"], demos)
+num_lang = min(args.num_demos, len(lang_demos))
+num_en = min(args.max_en_demos, args.num_demos - num_lang)
+k_faiss = min(num_lang, len(lang_demos)) if lang_demos else 0
 
-        all_prompts.append(messages)
-        prompt_map.append((sent_idx, mention_idx))
+# Batch TF-IDF transform + FAISS search
+all_indices = None
+if vectorizer and lang_index and k_faiss > 0:
+    print(f"Batched FAISS search: {len(test_sentences)} queries, k={k_faiss}...")
+    all_query_vecs = vectorizer.transform(test_sentences).toarray().astype(np.float32)
+    faiss.normalize_L2(all_query_vecs)
+    _, all_indices = lang_index.search(all_query_vecs, k_faiss)
+    print("Batched FAISS search complete.")
+
+# Build prompts using precomputed indices
+k_en = min(num_en, len(golden_en_demos))
+for i, (sent_idx, mention_idx, sent_text, em1, em2) in enumerate(tqdm(test_entries, desc="Building prompts")):
+    demos = []
+
+    # English golden demos first
+    if k_en > 0:
+        demos.extend(random.sample(golden_en_demos, k_en))
+
+    # Target language demos from batched FAISS results (reversed: most similar last)
+    if all_indices is not None:
+        lang_results = [lang_demos[idx] for idx in all_indices[i] if idx >= 0]
+        demos.extend(reversed(lang_results))
+
+    messages = build_prompt(sent_text, em1, em2, demos)
+    all_prompts.append(messages)
+    prompt_map.append((sent_idx, mention_idx))
 
 print(f"Total prompts: {len(all_prompts)}")
 
@@ -334,7 +363,7 @@ llm = LLM(
 tokenizer = llm.get_tokenizer()
 
 formatted_prompts = []
-for messages in all_prompts:
+for messages in tqdm(all_prompts, desc="Formatting prompts"):
     text = tokenizer.apply_chat_template(
         messages, tokenize=False, add_generation_prompt=True
     )
@@ -352,7 +381,7 @@ print("Inference complete.")
 
 # ─── Collect Predictions ───
 predictions = {}
-for (sent_idx, mention_idx), output in zip(prompt_map, outputs):
+for (sent_idx, mention_idx), output in tqdm(zip(prompt_map, outputs), total=len(prompt_map), desc="Collecting predictions"):
     raw_text = output.outputs[0].text
     en_label = enforce_label(raw_text)
 
@@ -372,7 +401,7 @@ os.makedirs(args.output_dir, exist_ok=True)
 output_path = os.path.join(args.output_dir, f"output_{args.lang}.jsonl")
 
 with open(output_path, "w", encoding="utf-8") as f:
-    for sent_idx, entry in enumerate(test_data):
+    for sent_idx, entry in enumerate(tqdm(test_data, desc="Writing output")):
         out_entry = {
             "articleId": entry.get("articleId", ""),
             "sentId": entry.get("sentId", ""),
