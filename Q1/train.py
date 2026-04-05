@@ -6,6 +6,7 @@ from torch.optim.lr_scheduler import CosineAnnealingLR
 from accelerate import Accelerator
 from sklearn.metrics import f1_score, classification_report
 from util import REDataset, QwenClassifier
+from collections import Counter
 import torch
 import argparse
 import torch.nn.functional as F
@@ -24,19 +25,19 @@ parser.add_argument("--max_length", type=int, default=156)
 parser.add_argument("--hindi_max_length", type=int, default=400)
 parser.add_argument("--kannada_max_length", type=int, default=512)
 parser.add_argument("--batch_size", type=int, default=15)
-parser.add_argument("--num_epochs", type=int, default=3)
+parser.add_argument("--num_epochs", type=int, default=5)
 parser.add_argument("--train_path", type=str, default="en_sft_dataset/train.jsonl")
 parser.add_argument("--val_path", type=str, default="en_sft_dataset/valid.jsonl")
 parser.add_argument("--label2id_path", type=str, default="output/label2id.json")
 parser.add_argument("--output_path", type=str, default="output")
 parser.add_argument("--accumulation_steps", type=int, default=4)
-parser.add_argument("--lora_lr", type=float, default=2e-4)
-parser.add_argument("--embed_lr", type=float, default=1e-4)
-parser.add_argument("--cls_lr", type=float, default=1e-3)
-parser.add_argument("--lora_layers", type=int, default=8)
+parser.add_argument("--lora_lr", type=float, default=1e-4)
+parser.add_argument("--embed_lr", type=float, default=5e-5)
+parser.add_argument("--cls_lr", type=float, default=5e-4)
+parser.add_argument("--lora_layers", type=int, default=14)
 parser.add_argument("--lora_targets", type=str, default="qv", choices=["qv", "qkvo"])
 parser.add_argument("--head_type", type=str, default="linear", choices=["linear", "mlp"])
-parser.add_argument("--run_name", type=str, default="default")
+parser.add_argument("--run_name", type=str, default="final")
 args = parser.parse_args()
 
 accelerator = Accelerator(mixed_precision="fp16", gradient_accumulation_steps=args.accumulation_steps)
@@ -155,8 +156,8 @@ kannada_train_dataset = REDataset(kannada_train_data, tokenizer, label2id, max_l
 
 # Mixed dataset (English + upsampled Indic)
 mixed_train_dataset = REDataset(train_data, tokenizer, label2id, max_length=args.max_length, name="en_train_mixed")
-mixed_train_dataset.data.extend(20 * hindi_train_dataset.data)
-mixed_train_dataset.data.extend(20 * kannada_train_dataset.data)
+mixed_train_dataset.data.extend(30 * hindi_train_dataset.data)
+mixed_train_dataset.data.extend(30 * kannada_train_dataset.data)
 
 # Val datasets
 val_dataset = REDataset(val_data, tokenizer, label2id, max_length=args.max_length, name="en_val")
@@ -165,7 +166,7 @@ kannada_val_dataset = REDataset(kannada_val_data, tokenizer, label2id, max_lengt
 
 accelerator.print(f"\n─── Data ───")
 accelerator.print(f"English train: {len(en_train_dataset)}")
-accelerator.print(f"Mixed train: {len(mixed_train_dataset)} (en + 20x hi + 20x kn)")
+accelerator.print(f"Mixed train: {len(mixed_train_dataset)} (en + 30x hi + 30x kn)")
 accelerator.print(f"Val: {len(val_dataset)} en, {len(hindi_val_dataset)} hi, {len(kannada_val_dataset)} kn")
 accelerator.print(f"Classes: {len(label2id)}")
 accelerator.print(f"Strategy: epoch 1 = English only (fast), epoch 2+ = mixed")
@@ -176,6 +177,20 @@ mixed_train_loader = DataLoader(mixed_train_dataset, batch_size=args.batch_size,
 val_loader = DataLoader(val_dataset, batch_size=args.batch_size, shuffle=False, collate_fn=collator, num_workers=2, pin_memory=True)
 hindi_val_loader = DataLoader(hindi_val_dataset, batch_size=args.batch_size, shuffle=False, collate_fn=collator, num_workers=2, pin_memory=True)
 kannada_val_loader = DataLoader(kannada_val_dataset, batch_size=args.batch_size, shuffle=False, collate_fn=collator, num_workers=2, pin_memory=True)
+
+
+# ─── Compute class weights ───
+label_counts = Counter(d["label_id"] for d in en_train_dataset.data)
+num_classes = len(label2id)
+total_samples = sum(label_counts.values())
+class_weights = torch.tensor(
+    [total_samples / (num_classes * label_counts.get(i, 1)) for i in range(num_classes)],
+    dtype=torch.float32
+)
+class_weights = torch.log1p(class_weights)#use log dampening to prevent extreme weights
+class_weights = class_weights / class_weights.mean()
+accelerator.print(f"\n─── Class weights (log-dampened) ───")
+accelerator.print(f"Min: {class_weights.min():.2f}, Max: {class_weights.max():.2f}, Mean: {class_weights.mean():.2f}")
 
 
 # ─── Init ───
@@ -198,6 +213,9 @@ clf, optimizer, en_train_loader, mixed_train_loader, val_loader, hindi_val_loade
     clf, optimizer, en_train_loader, mixed_train_loader, val_loader, hindi_val_loader, kannada_val_loader, scheduler
 )
 clf = torch.compile(clf)
+
+# Move class weights to device after accelerator.prepare
+class_weights = class_weights.to(accelerator.device)
 
 total_params = sum(p.numel() for p in clf.parameters())
 trainable_params = sum(p.numel() for p in clf.parameters() if p.requires_grad)
@@ -225,7 +243,7 @@ def run_epoch(clf, loader, optimizer, scheduler):
 
         with accelerator.accumulate(clf):
             logits = clf(**batch)
-            loss = F.cross_entropy(logits, labels, label_smoothing=0.05)
+            loss = F.cross_entropy(logits, labels, weight=class_weights)
             accelerator.backward(loss)
             if accelerator.sync_gradients:
                 accelerator.clip_grad_norm_(clf.parameters(), max_norm=1.0)
@@ -264,7 +282,7 @@ def run_eval(clf, loader, name="Val", verbose=False):
     all_preds = []
     all_labels = []
     total_loss = 0
-    
+
     for batch in loader:
         labels = batch.pop("labels")
         logits = clf(**batch)
@@ -284,7 +302,7 @@ def run_eval(clf, loader, name="Val", verbose=False):
     if verbose:
         report = classification_report(
             all_labels, all_preds,
-            labels=list(range(len(id2label))),  # tell sklearn to expect all 24
+            labels=list(range(len(id2label))),
             target_names=[id2label[i] for i in range(len(id2label))],
             zero_division=0
         )
