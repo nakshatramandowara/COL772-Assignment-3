@@ -4,10 +4,6 @@ import re
 from sklearn.metrics import f1_score
 
 def normalize_entities(data):
-    """
-    Normalizes both raw dataset format ('relationMentions') and 
-    processed generative format ('entities') into a standard list of dicts.
-    """
     if "entities" in data:
         return data["entities"]
     elif "relationMentions" in data:
@@ -21,9 +17,10 @@ def normalize_entities(data):
         ]
     return []
 
-def evaluate_files(pred_file, ref_file):
+def evaluate_files(pred_file, ref_file, n_print=15):
     all_true = []
     all_pred = []
+    printed = 0
 
     try:
         with open(pred_file, 'r', encoding='utf-8') as f_pred, \
@@ -36,39 +33,45 @@ def evaluate_files(pred_file, ref_file):
                 if not ref_line:
                     continue
 
-                # --- 1. Parse Reference (Ground Truth) ---
+                # --- 1. Parse Reference ---
                 try:
                     ref_data = json.loads(ref_line)
                     true_rels = normalize_entities(ref_data)
+                    sent_text = ref_data.get("sentText", "")
                 except json.JSONDecodeError:
                     print(f"Warning: Could not parse JSON in reference file at line {line_idx}")
                     true_rels = []
+                    sent_text = ""
 
                 # --- 2. Parse Predictions ---
                 predicted_rels = []
                 if pred_line:
                     try:
-                        # Try direct JSON parsing first
                         pred_data = json.loads(pred_line)
                         predicted_rels = normalize_entities(pred_data)
                     except json.JSONDecodeError:
-                        # Fallback: regex search if the model output contains extra text
                         match = re.search(r'\{.*\}', pred_line.replace('\n', ''))
                         if match:
                             try:
                                 pred_data = json.loads(match.group(0))
                                 predicted_rels = normalize_entities(pred_data)
                             except json.JSONDecodeError:
-                                pass # Failed regex extraction
+                                pass
 
                 # --- 3. Align and Score ---
-                # Map predictions by (em1, em2) for easy lookup
                 pred_dict = {
                     (p.get('em1', ''), p.get('em2', '')): p.get('relation', '') 
                     for p in predicted_rels
                 }
 
-                # Iterate ONLY through the ground truth to ignore extra hallucinated pairs
+                # Print header for this sentence if we're still in print range
+                if printed < n_print and true_rels:
+                    print(f"\n{'='*80}")
+                    print(f"Line {line_idx} | Sentence: {sent_text[:120]}{'...' if len(sent_text) > 120 else ''}")
+                    print(f"{'='*80}")
+                    print(f"  {'EM1':<25} {'EM2':<25} {'TRUE LABEL':<40} {'PRED LABEL':<40} MATCH?")
+                    print(f"  {'-'*25} {'-'*25} {'-'*40} {'-'*40} ------")
+
                 for t in true_rels:
                     em1 = t.get('em1', '')
                     em2 = t.get('em2', '')
@@ -77,9 +80,18 @@ def evaluate_files(pred_file, ref_file):
                     all_true.append(true_rel)
                     
                     if (em1, em2) in pred_dict:
-                        all_pred.append(pred_dict[(em1, em2)])
+                        pred_rel = pred_dict[(em1, em2)]
+                        all_pred.append(pred_rel)
                     else:
+                        pred_rel = "None"
                         all_pred.append("None")
+
+                    if printed < n_print:
+                        match_str = "✓" if pred_rel == true_rel else "✗"
+                        print(f"  {em1:<25} {em2:<25} {true_rel:<40} {pred_rel:<40} {match_str}")
+
+                if printed < n_print and true_rels:
+                    printed += 1
 
     except FileNotFoundError as e:
         print(f"Error: {e}")
@@ -97,6 +109,7 @@ def evaluate_files(pred_file, ref_file):
     macro_f1 = f1_score(all_true, all_pred, labels=labels, average='macro', zero_division=0)
     micro_f1 = f1_score(all_true, all_pred, labels=labels, average='micro', zero_division=0)
 
+    print(f"\n{'='*80}")
     print(f"Evaluation Results:")
     print(f"-------------------")
     print(f"Total True Relations: {len(all_true)}")
@@ -104,11 +117,12 @@ def evaluate_files(pred_file, ref_file):
     print(f"Micro F1: {micro_f1:.4f}")
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
-        print("Usage: python eval.py <predictions_jsonl> <reference_jsonl>")
+    if len(sys.argv) not in (3, 4):
+        print("Usage: python eval.py <predictions_jsonl> <reference_jsonl> [n_print]")
         sys.exit(1)
 
     predictions_path = sys.argv[1]
     reference_path = sys.argv[2]
+    n_print = int(sys.argv[3]) if len(sys.argv) == 4 else 15
     
-    evaluate_files(predictions_path, reference_path)
+    evaluate_files(predictions_path, reference_path, n_print)

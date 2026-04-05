@@ -2,7 +2,7 @@
 Task 3: In-Context Learning for Cross-Lingual Relation Extraction
 Uses Llama-3.1-8B-Instruct via vLLM or HF Transformers with FAISS-based example retrieval
 for target language, and a curated "Golden Set" for English fallback examples.
-Simplified labels for more reliable generation.
+Natural language labels with constrained decoding for reliable output.
 """
 
 import json
@@ -11,7 +11,7 @@ import os
 import random
 import numpy as np
 import faiss
-from difflib import get_close_matches
+from difflib import get_close_matches, SequenceMatcher
 from sklearn.feature_extraction.text import TfidfVectorizer
 from tqdm import tqdm
 
@@ -19,33 +19,33 @@ random.seed(42)
 
 # ─── Config ───
 
-# Simplified label mapping: ontology path <-> short keyword
+# Natural language label mapping: ontology path <-> descriptive phrase
 LABEL_TO_SIMPLE = {
     "NA":                                                "none",
-    "/location/location/contains":                       "contains",
-    "/people/person/nationality":                        "nationality",
-    "/location/country/capital":                         "capital",
-    "/people/person/place_lived":                        "residence",
-    "/location/administrative_division/country":         "division_of",
-    "/location/country/administrative_divisions":        "has_divisions",
-    "/business/person/company":                          "employer",
-    "/location/neighborhood/neighborhood_of":            "neighborhood",
-    "/people/person/place_of_birth":                     "birthplace",
-    "/people/deceased_person/place_of_death":            "deathplace",
-    "/business/company/founders":                        "founders",
-    "/people/person/children":                           "children",
-    "/business/company/place_founded":                   "founded_in",
-    "/business/company_shareholder/major_shareholder_of":"has_shareholders",
-    "/business/company/major_shareholders":              "invests_in",
-    "/sports/sports_team_location/teams":                "hosts_teams",
-    "/sports/sports_team/location":                      "team_based_in",
-    "/people/person/religion":                           "religion",
-    "/people/ethnicity/geographic_distribution":         "ethnic_region",
-    "/business/company/advisors":                        "advisors",
-    "/people/person/ethnicity":                          "ethnicity",
-    "/people/ethnicity/people":                          "ethnic_people",
-    "/people/person/profession":                         "profession",
-    "/business/company/industry":                        "industry",
+    "/location/location/contains":                       "A contains B",
+    "/people/person/nationality":                        "A has nationality B",
+    "/location/country/capital":                         "A has capital B",
+    "/people/person/place_lived":                        "A lives in B",
+    "/location/administrative_division/country":         "A is subdivision of B",
+    "/location/country/administrative_divisions":        "A has subdivision B",
+    "/business/person/company":                          "A works for B",
+    "/location/neighborhood/neighborhood_of":            "A is neighborhood of B",
+    "/people/person/place_of_birth":                     "A was born in B",
+    "/people/deceased_person/place_of_death":            "A died in B",
+    "/business/company/founders":                        "A was founded by B",
+    "/people/person/children":                           "A has child B",
+    "/business/company/place_founded":                   "A was founded in B",
+    "/business/company_shareholder/major_shareholder_of":"A invests in B",
+    "/business/company/major_shareholders":              "A is funded by B",
+    "/sports/sports_team_location/teams":                "A hosts team B",
+    "/sports/sports_team/location":                      "A is based in B",
+    "/people/person/religion":                           "A has religion B",
+    "/people/ethnicity/geographic_distribution":         "A is distributed in B",
+    "/business/company/advisors":                        "A has advisor B",
+    "/people/person/ethnicity":                          "A has ethnicity B",
+    "/people/ethnicity/people":                          "A is ethnicity of B",
+    "/people/person/profession":                         "A has profession B",
+    "/business/company/industry":                        "A is in industry B",
 }
 SIMPLE_TO_LABEL = {v: k for k, v in LABEL_TO_SIMPLE.items()}
 SIMPLE_LABELS = list(SIMPLE_TO_LABEL.keys())
@@ -74,37 +74,37 @@ golden_en_demos = [
         "sentence": "The devastating earthquake destroyed several rural mountain villages in Sichuan Province, China, leaving hundreds of thousands of residents without power.",
         "em1": "China",
         "em2": "Sichuan Province",
-        "label": "contains",
+        "label": "A contains B",
     },
     {
         "sentence": "The retrospective at the Museum of Modern Art prominently features the early sketches of Diego Rivera, the legendary artist who returned to Mexico after studying in Europe.",
         "em1": "Diego Rivera",
         "em2": "Mexico",
-        "label": "nationality",
+        "label": "A has nationality B",
     },
     {
         "sentence": "Following tense negotiations in Tokyo, Japan's bustling capital, diplomats emerged early Tuesday morning to announce a tentative bilateral trade agreement.",
         "em1": "Japan",
         "em2": "Tokyo",
-        "label": "capital",
+        "label": "A has capital B",
     },
     {
         "sentence": "Before ascending to the presidency, Barack Obama spent his formative years working as a community organizer on the South Side of Chicago.",
         "em1": "Barack Obama",
         "em2": "Chicago",
-        "label": "residence",
+        "label": "A lives in B",
     },
     {
         "sentence": "The agricultural subsidies proposed by the European Union sparked fierce protests across Bavaria, a conservative state in southern Germany.",
         "em1": "Bavaria",
         "em2": "Germany",
-        "label": "division_of",
+        "label": "A is subdivision of B",
     },
     {
         "sentence": "The sweeping financial regulations were heavily criticized by Jamie Dimon, the chief executive of JPMorgan Chase, during a television interview.",
         "em1": "Jamie Dimon",
         "em2": "JPMorgan Chase",
-        "label": "employer",
+        "label": "A works for B",
     },
 ]
 
@@ -211,53 +211,82 @@ else:
 print("FAISS index ready.")
 
 
-# ─── Prompt Construction ───
-SYSTEM_PROMPT = f"""You are a relation extraction system. Given a sentence and two entities, predict the relationship between them using a single keyword.
+# ─── Build label description block for system prompt ───
+LABEL_DESC_BLOCK = "\n".join(f"- {simple}" for simple in SIMPLE_LABELS)
 
-Valid keywords:
-{', '.join(SIMPLE_LABELS)}
+SYSTEM_PROMPT = f"""You are a precise relation extraction system.
+Given a sentence, Entity 1 (A), and Entity 2 (B), output the relation from A to B.
 
-Rules:
-- Output ONLY one keyword from the list above.
-- If no relation exists, output: none
-- Do not explain or add any other text."""
+Valid relation labels (A = Entity 1, B = Entity 2):
+{LABEL_DESC_BLOCK}
+
+RULES:
+1. A and B refer to Entity 1 and Entity 2 respectively. The relation is ALWAYS from A to B.
+   Example: If A is "USA" and B is "Texas", the answer is "A contains B".
+   Example: If A is "Texas" and B is "USA", the answer is "A is subdivision of B".
+2. If no clear relation exists, output: none
+3. Output ONLY one of the valid labels above, exactly as written."""
 
 
 def build_prompt(test_sentence, em1, em2, demos):
     messages = [{"role": "system", "content": SYSTEM_PROMPT}]
 
     for demo in demos:
-        user_msg = f'Sentence: "{demo["sentence"]}"\nEntity 1: {demo["em1"]}\nEntity 2: {demo["em2"]}'
+        user_msg = f'Sentence: "{demo["sentence"]}"\nEntity 1 (A): {demo["em1"]}\nEntity 2 (B): {demo["em2"]}'
         messages.append({"role": "user", "content": user_msg})
         messages.append({"role": "assistant", "content": demo["label"]})
 
-    test_msg = f'Sentence: "{test_sentence}"\nEntity 1: {em1}\nEntity 2: {em2}'
+    test_msg = f'Sentence: "{test_sentence}"\nEntity 1 (A): {em1}\nEntity 2 (B): {em2}'
     messages.append({"role": "user", "content": test_msg})
 
     return messages
 
 
-# ─── Post-Processing ───
+# ─── Post-Processing (fallback for HF backend without constrained decoding) ───
 def enforce_label(raw_output):
     """Map raw model output -> simplified label -> ontology path."""
-    text = raw_output.strip().split("\n")[0].strip().lower()
-    text = text.strip("\"'.,;:!? ")
+    text = raw_output.strip().split("\n")[0].strip()
 
+    # Direct match (case-sensitive first)
     if text in SIMPLE_TO_LABEL:
         return SIMPLE_TO_LABEL[text]
 
-    matches = get_close_matches(text, SIMPLE_LABELS, n=1, cutoff=0.6)
-    if matches:
-        return SIMPLE_TO_LABEL[matches[0]]
+    # Case-insensitive match
+    lower_map = {k.lower(): k for k in SIMPLE_TO_LABEL}
+    text_lower = text.lower().strip("\"'.,;:!? ")
+    if text_lower in lower_map:
+        return SIMPLE_TO_LABEL[lower_map[text_lower]]
 
+    # Fuzzy match on the core verb phrase (strip "A " prefix and " B" suffix)
+    def get_core(s):
+        s = s.lower()
+        if s.startswith("a "):
+            s = s[2:]
+        if s.endswith(" b"):
+            s = s[:-2]
+        return s.strip()
+
+    text_core = get_core(text_lower)
+    best_score, best_label = 0, None
+    for simple_label in SIMPLE_LABELS:
+        label_core = get_core(simple_label)
+        score = SequenceMatcher(None, text_core, label_core).ratio()
+        if score > best_score:
+            best_score = score
+            best_label = simple_label
+
+    if best_score > 0.6 and best_label:
+        return SIMPLE_TO_LABEL[best_label]
+
+    # Try matching against ontology paths directly
     all_ontology = list(LABEL_TO_SIMPLE.keys())
-    lower_map = {l.lower(): l for l in all_ontology}
-    if text in lower_map:
-        return lower_map[text]
+    path_lower_map = {l.lower(): l for l in all_ontology}
+    if text_lower in path_lower_map:
+        return path_lower_map[text_lower]
 
-    path_matches = get_close_matches(text, list(lower_map.keys()), n=1, cutoff=0.6)
+    path_matches = get_close_matches(text_lower, list(path_lower_map.keys()), n=1, cutoff=0.6)
     if path_matches:
-        return lower_map[path_matches[0]]
+        return path_lower_map[path_matches[0]]
 
     return "NA"
 
@@ -335,11 +364,24 @@ def run_vllm(all_prompts):
         )
         formatted_prompts.append(text)
 
-    sampling_params = SamplingParams(
-        temperature=0.0,
-        max_tokens=10,
-        stop=["\n", "<|eot_id|>"],
-    )
+    # Constrained decoding: force output to be exactly one of our valid labels
+    try:
+        from vllm.sampling_params import GuidedDecodingParams
+        guided = GuidedDecodingParams(choice=SIMPLE_LABELS)
+        sampling_params = SamplingParams(
+            temperature=0.0,
+            max_tokens=20,
+            guided_decoding=guided,
+        )
+        print("Using constrained decoding (GuidedDecodingParams).")
+    except ImportError:
+        # Older vLLM versions: fall back to no constraint
+        print("WARNING: GuidedDecodingParams not available. Falling back to unconstrained decoding.")
+        sampling_params = SamplingParams(
+            temperature=0.0,
+            max_tokens=20,
+            stop=["\n", "<|eot_id|>"],
+        )
 
     print("Running inference...")
     outputs = llm.generate(formatted_prompts, sampling_params)
@@ -370,7 +412,7 @@ def run_hf(all_prompts):
         with torch.no_grad():
             out = model.generate(
                 **inputs,
-                max_new_tokens=10,
+                max_new_tokens=20,
                 do_sample=False,
                 temperature=None,
                 top_p=None,
