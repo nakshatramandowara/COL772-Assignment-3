@@ -52,9 +52,9 @@ SIMPLE_TO_LABEL = {v: k for k, v in LABEL_TO_SIMPLE.items()}
 SIMPLE_LABELS = list(SIMPLE_TO_LABEL.keys())
 
 parser = argparse.ArgumentParser()
-parser.add_argument("lang", type=str, choices=["hi", "kn", "or", "tcy"])
-parser.add_argument("test_file", type=str)
-parser.add_argument("output_dir", type=str)
+parser.add_argument("lang", type=str, choices=["en","hi", "kn", "or", "tcy"])
+parser.add_argument("test_file", type=str,default="en_sft_dataset/valid.jsonl")
+parser.add_argument("output_dir", type=str,default="Q3/outputs")
 parser.add_argument("--data_dir", type=str, default="sft_dataset")
 parser.add_argument("--num_demos", type=int, default=10)
 parser.add_argument("--max_en_demos", type=int, default=4)
@@ -121,8 +121,12 @@ LANG_MAP_FILES = {
     "tcy": "tcy_map.json",
 }
 
-en_to_lang = load_label_map(os.path.join(args.data_dir, LANG_MAP_FILES[args.lang]))
-lang_to_en = {v: k for k, v in en_to_lang.items()}
+if args.lang == "en":
+    en_to_lang = {}  # identity — no mapping needed
+    lang_to_en = {}
+else:
+    en_to_lang = load_label_map(os.path.join(args.data_dir, LANG_MAP_FILES[args.lang]))
+    lang_to_en = {v: k for k, v in en_to_lang.items()}
 
 
 # ─── Data Loading ───
@@ -174,9 +178,13 @@ LANG_TRAIN_FILES = {
     "or": "or_train.jsonl",
     "tcy": "tcy_train.jsonl",
 }
+if args.lang == "en":
+    lang_data = load_jsonl(os.path.join("en_sft_dataset", "train.jsonl"))
+    lang_demos = flatten_to_pairs(lang_data)  # no label_map needed
+else:
+    lang_data = load_jsonl(os.path.join(args.data_dir, LANG_TRAIN_FILES[args.lang]))
+    lang_demos = flatten_to_pairs(lang_data, label_map=lang_to_en)
 
-lang_data = load_jsonl(os.path.join(args.data_dir, LANG_TRAIN_FILES[args.lang]))
-lang_demos = flatten_to_pairs(lang_data, label_map=lang_to_en)
 print(f"Demo pool: {len(lang_demos)} {args.lang} + {len(golden_en_demos)} golden en")
 
 
@@ -344,11 +352,10 @@ for (sent_idx, mention_idx), output in zip(prompt_map, outputs):
     raw_text = output.outputs[0].text
     en_label = enforce_label(raw_text)
 
-    # Map English ontology label -> target language label
-    if en_label in en_to_lang:
+    if args.lang == "en" or en_label == "NA":
+        final_label = en_label  # already in English ontology form
+    elif en_label in en_to_lang:
         final_label = en_to_lang[en_label]
-    elif en_label == "NA":
-        final_label = "NA"
     else:
         final_label = "NA"
 
