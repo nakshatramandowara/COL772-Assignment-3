@@ -180,7 +180,7 @@ kannada_val_loader = DataLoader(kannada_val_dataset, batch_size=args.batch_size,
 
 
 # ─── Compute class weights ───
-label_counts = Counter(d["label_id"] for d in en_train_dataset.data)
+label_counts = Counter(d["labels"] for d in en_train_dataset.data)
 num_classes = len(label2id)
 total_samples = sum(label_counts.values())
 class_weights = torch.tensor(
