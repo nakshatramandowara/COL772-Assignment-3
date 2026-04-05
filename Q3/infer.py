@@ -178,9 +178,13 @@ LANG_TRAIN_FILES = {
     "or": "or_train.jsonl",
     "tcy": "tcy_train.jsonl",
 }
+# Sample down English demos for FAISS — 94k is overkill
+
 if args.lang == "en":
     lang_data = load_jsonl(os.path.join("en_sft_dataset", "train.jsonl"))
     lang_demos = flatten_to_pairs(lang_data)  # no label_map needed
+    if len(lang_demos) > 10000:
+        lang_demos = random.sample(lang_demos, 10000)
 else:
     lang_data = load_jsonl(os.path.join(args.data_dir, LANG_TRAIN_FILES[args.lang]))
     lang_demos = flatten_to_pairs(lang_data, label_map=lang_to_en)
