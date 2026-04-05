@@ -156,8 +156,8 @@ kannada_train_dataset = REDataset(kannada_train_data, tokenizer, label2id, max_l
 
 # Mixed dataset (English + upsampled Indic)
 mixed_train_dataset = REDataset(train_data, tokenizer, label2id, max_length=args.max_length, name="en_train_mixed")
-mixed_train_dataset.data.extend(30 * hindi_train_dataset.data)
-mixed_train_dataset.data.extend(30 * kannada_train_dataset.data)
+mixed_train_dataset.data.extend(25 * hindi_train_dataset.data)
+mixed_train_dataset.data.extend(25 * kannada_train_dataset.data)
 
 # Val datasets
 val_dataset = REDataset(val_data, tokenizer, label2id, max_length=args.max_length, name="en_val")
@@ -257,7 +257,7 @@ def run_epoch(clf, loader, optimizer, scheduler):
         correct += (preds == labs).sum().item()
         total += labs.size(0)
 
-        if step % 100 == 0:
+        if step % 200 == 0:
             now = time.time()
             step_time = 0 if step == 0 else now - last_log_time
             last_log_time = now
