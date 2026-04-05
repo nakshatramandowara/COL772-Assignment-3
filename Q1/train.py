@@ -206,7 +206,7 @@ optimizer = AdamW([
     {"params": clf.classifier.parameters(), "lr": args.cls_lr},
 ], weight_decay=0.01, eps=1e-6)
 
-total_steps = len(en_train_loader) + (args.num_epochs - 1) * len(mixed_train_loader)
+total_steps = (len(en_train_loader) + (args.num_epochs - 1) * len(mixed_train_loader)) // args.accumulation_steps
 scheduler = CosineAnnealingLR(optimizer, T_max=total_steps)
 
 clf, optimizer, en_train_loader, mixed_train_loader, val_loader, hindi_val_loader, kannada_val_loader, scheduler = accelerator.prepare(
