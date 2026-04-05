@@ -18,7 +18,7 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 random.seed(42)
 
 # ─── Config ───
-MODEL_NAME = "meta-llama/Meta-Llama-3.1-8B-Instruct"
+
 
 # Simplified label mapping: ontology path <-> short keyword
 LABEL_TO_SIMPLE = {
@@ -27,8 +27,8 @@ LABEL_TO_SIMPLE = {
     "/people/person/nationality":                        "nationality",
     "/location/country/capital":                         "capital",
     "/people/person/place_lived":                        "residence",
-    "/location/administrative_division/country":         "division_country",
-    "/location/country/administrative_divisions":        "country_divisions",
+    "/location/administrative_division/country":         "division_of",
+    "/location/country/administrative_divisions":        "has_divisions",
     "/business/person/company":                          "employer",
     "/location/neighborhood/neighborhood_of":            "neighborhood",
     "/people/person/place_of_birth":                     "birthplace",
@@ -36,10 +36,10 @@ LABEL_TO_SIMPLE = {
     "/business/company/founders":                        "founders",
     "/people/person/children":                           "children",
     "/business/company/place_founded":                   "founded_in",
-    "/business/company_shareholder/major_shareholder_of":"shareholder_of",
-    "/business/company/major_shareholders":              "shareholders",
-    "/sports/sports_team_location/teams":                "location_teams",
-    "/sports/sports_team/location":                      "team_location",
+    "/business/company_shareholder/major_shareholder_of":"has_shareholders",
+    "/business/company/major_shareholders":              "invests_in",
+    "/sports/sports_team_location/teams":                "hosts_teams",
+    "/sports/sports_team/location":                      "team_based_in",
     "/people/person/religion":                           "religion",
     "/people/ethnicity/geographic_distribution":         "ethnic_region",
     "/business/company/advisors":                        "advisors",
@@ -59,8 +59,11 @@ parser.add_argument("--data_dir", type=str, default="sft_dataset")
 parser.add_argument("--num_demos", type=int, default=10)
 parser.add_argument("--max_en_demos", type=int, default=4)
 parser.add_argument("--tensor_parallel", type=int, default=1)
-args = parser.parse_args()
+parser.add_argument("--seed", type=int, default=42)
+parser.add_argument("--model_name", type=str, default="meta-llama/Meta-Llama-3.1-8B-Instruct")
 
+args = parser.parse_args()
+MODEL_NAME = args.model_name
 if not os.path.exists(args.test_file):
     raise FileNotFoundError(f"Test file not found: {args.test_file}")
 
@@ -313,8 +316,8 @@ llm = LLM(
     model=MODEL_NAME,
     tensor_parallel_size=args.tensor_parallel,
     dtype="half",
-    max_model_len=4096,
-    gpu_memory_utilization=0.90,
+    max_model_len=2048,
+    gpu_memory_utilization=0.95,
 )
 tokenizer = llm.get_tokenizer()
 
