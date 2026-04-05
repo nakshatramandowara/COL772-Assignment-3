@@ -264,7 +264,7 @@ def run_eval(clf, loader, name="Val", verbose=False):
     all_preds = []
     all_labels = []
     total_loss = 0
-
+    
     for batch in loader:
         labels = batch.pop("labels")
         logits = clf(**batch)
@@ -284,6 +284,7 @@ def run_eval(clf, loader, name="Val", verbose=False):
     if verbose:
         report = classification_report(
             all_labels, all_preds,
+            labels=list(range(len(id2label))),  # tell sklearn to expect all 24
             target_names=[id2label[i] for i in range(len(id2label))],
             zero_division=0
         )
