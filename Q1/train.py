@@ -74,7 +74,7 @@ for i in range(num_layers - args.lora_layers, num_layers):
 
 lora_config = LoraConfig(
     r=16, lora_alpha=32, target_modules=target_modules,
-    lora_dropout=0.05, bias="none", task_type="FEATURE_EXTRACTION",
+    lora_dropout=0.1, bias="none", task_type="FEATURE_EXTRACTION",
 )
 model = get_peft_model(model, lora_config)
 if accelerator.is_main_process:
@@ -369,11 +369,12 @@ for epoch in range(args.num_epochs):
     is_last = (epoch == args.num_epochs - 1)
     with torch.no_grad():
         val_f1 = run_eval(clf, val_loader, "En", verbose=is_last)
-        run_eval(clf, hindi_val_loader, "Hi", verbose=is_last)
-        run_eval(clf, kannada_val_loader, "Kn", verbose=is_last)
+        val_f1_hindi = run_eval(clf, hindi_val_loader, "Hi", verbose=is_last)
+        val_f1_kannada = run_eval(clf, kannada_val_loader, "Kn", verbose=is_last)
+        combined_f1 = 0.6 * val_f1 + 0.2 * val_f1_hindi + 0.2 * val_f1_kannada
 
-    if val_f1 > best_val_f1 and accelerator.is_main_process:
-        best_val_f1 = val_f1
+    if combined_f1 > best_val_f1 and accelerator.is_main_process:
+        best_val_f1 = combined_f1
         save_checkpoint(clf, tokenizer, label2id, args.output_path)
     elif accelerator.is_main_process:
         accelerator.print(f"  No improvement (best micro-F1={best_val_f1:.4f})")
