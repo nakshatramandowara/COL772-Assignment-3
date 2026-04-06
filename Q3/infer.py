@@ -18,7 +18,6 @@ from tqdm import tqdm
 from collections import Counter
 import os
 os.environ["VLLM_WORKER_MULTIPROC_METHOD"] = "fork"
-os.environ["VLLM_ATTENTION_BACKEND"] = "XFORMERS" # <--- ADD THIS LINE
 
 random.seed(42)
 
