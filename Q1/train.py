@@ -179,18 +179,18 @@ hindi_val_loader = DataLoader(hindi_val_dataset, batch_size=args.batch_size, shu
 kannada_val_loader = DataLoader(kannada_val_dataset, batch_size=args.batch_size, shuffle=False, collate_fn=collator, num_workers=2, pin_memory=True)
 
 
-# ─── Compute class weights ───
-label_counts = Counter(d["labels"] for d in en_train_dataset.data)
-num_classes = len(label2id)
-total_samples = sum(label_counts.values())
-class_weights = torch.tensor(
-    [total_samples / (num_classes * label_counts.get(i, 1)) for i in range(num_classes)],
-    dtype=torch.float32
-)
-class_weights = torch.log1p(class_weights)#use log dampening to prevent extreme weights
-class_weights = class_weights / class_weights.mean()
-accelerator.print(f"\n─── Class weights (log-dampened) ───")
-accelerator.print(f"Min: {class_weights.min():.2f}, Max: {class_weights.max():.2f}, Mean: {class_weights.mean():.2f}")
+# # ─── Compute class weights ───
+# label_counts = Counter(d["labels"] for d in en_train_dataset.data)
+# num_classes = len(label2id)
+# total_samples = sum(label_counts.values())
+# class_weights = torch.tensor(
+#     [total_samples / (num_classes * label_counts.get(i, 1)) for i in range(num_classes)],
+#     dtype=torch.float32
+# )
+# class_weights = torch.log1p(class_weights)#use log dampening to prevent extreme weights
+# class_weights = class_weights / class_weights.mean()
+# accelerator.print(f"\n─── Class weights (log-dampened) ───")
+# accelerator.print(f"Min: {class_weights.min():.2f}, Max: {class_weights.max():.2f}, Mean: {class_weights.mean():.2f}")
 
 
 # ─── Init ───
@@ -207,7 +207,7 @@ optimizer = AdamW([
 ], weight_decay=0.01, eps=1e-6)
 
 total_steps = (len(en_train_loader) + (args.num_epochs - 1) * len(mixed_train_loader)) // args.accumulation_steps
-scheduler = CosineAnnealingLR(optimizer, T_max=total_steps)
+scheduler = CosineAnnealingLR(optimizer, T_max=total_steps, eta_min=1e-5)
 
 clf, optimizer, en_train_loader, mixed_train_loader, val_loader, hindi_val_loader, kannada_val_loader, scheduler = accelerator.prepare(
     clf, optimizer, en_train_loader, mixed_train_loader, val_loader, hindi_val_loader, kannada_val_loader, scheduler
@@ -215,7 +215,7 @@ clf, optimizer, en_train_loader, mixed_train_loader, val_loader, hindi_val_loade
 clf = torch.compile(clf)
 
 # Move class weights to device after accelerator.prepare
-class_weights = class_weights.to(accelerator.device)
+# class_weights = class_weights.to(accelerator.device)
 
 total_params = sum(p.numel() for p in clf.parameters())
 trainable_params = sum(p.numel() for p in clf.parameters() if p.requires_grad)
@@ -243,7 +243,7 @@ def run_epoch(clf, loader, optimizer, scheduler):
 
         with accelerator.accumulate(clf):
             logits = clf(**batch)
-            loss = F.cross_entropy(logits, labels, weight=class_weights)
+            loss = F.cross_entropy(logits, labels,label_smoothing=0.1)
             accelerator.backward(loss)
             if accelerator.sync_gradients:
                 accelerator.clip_grad_norm_(clf.parameters(), max_norm=1.0)
