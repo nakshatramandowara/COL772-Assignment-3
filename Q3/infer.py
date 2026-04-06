@@ -1,7 +1,6 @@
 """
 Task 3: In-Context Learning for Cross-Lingual Relation Extraction
-Uses Llama-3.1-8B-Instruct via vLLM or HF Transformers with FAISS-based example retrieval
-for target language, and a curated "Golden Set" for English fallback examples.
+Uses Llama-3.1-8B-Instruct via vLLM or HF Transformers with FAISS-based example retrieval.
 Natural language labels with constrained decoding for reliable output.
 """
 
@@ -14,37 +13,35 @@ import faiss
 from difflib import get_close_matches, SequenceMatcher
 from sklearn.feature_extraction.text import TfidfVectorizer
 from tqdm import tqdm
+from collections import Counter
 
 random.seed(42)
 
-# ─── Config ───
-
-# Natural language label mapping: ontology path <-> descriptive phrase
-LABEL_TO_SIMPLE = {
-    "NA":                                                "none",
-    "/location/location/contains":                       "A contains B",
+# ─── Natural language label mapping ───
+LABEL_TO_SIMPLE = {                                             
+    "/location/location/contains":                       "A contains location B",
     "/people/person/nationality":                        "A has nationality B",
-    "/location/country/capital":                         "A has capital B",
-    "/people/person/place_lived":                        "A lives in B",
-    "/location/administrative_division/country":         "A is subdivision of B",
+    "/location/country/capital":                         "A's capital is location B",
+    "/people/person/place_lived":                        "A lived in location B",
+    "/location/administrative_division/country":         "A is state/province/region of B",
     "/location/country/administrative_divisions":        "A has subdivision B",
-    "/business/person/company":                          "A works for B",
-    "/location/neighborhood/neighborhood_of":            "A is neighborhood of B",
-    "/people/person/place_of_birth":                     "A was born in B",
-    "/people/deceased_person/place_of_death":            "A died in B",
-    "/business/company/founders":                        "A was founded by B",
-    "/people/person/children":                           "A has child B",
-    "/business/company/place_founded":                   "A was founded in B",
-    "/business/company_shareholder/major_shareholder_of":"A invests in B",
-    "/business/company/major_shareholders":              "A is funded by B",
+    "/business/person/company":                          "A works at company B",
+    "/location/neighborhood/neighborhood_of":            "A is neighborhood in B",
+    "/people/person/place_of_birth":                     "A was born in location B",
+    "/people/deceased_person/place_of_death":            "A died in location B",
+    "/business/company/founders":                        "A was founded by person B",
+    "/people/person/children":                           "A is parent of B",
+    "/business/company/place_founded":                   "A was founded in location B",
+    "/business/company_shareholder/major_shareholder_of":"A invests in company B",
+    "/business/company/major_shareholders":              "A has investor B",
     "/sports/sports_team_location/teams":                "A hosts team B",
-    "/sports/sports_team/location":                      "A is based in B",
-    "/people/person/religion":                           "A has religion B",
-    "/people/ethnicity/geographic_distribution":         "A is distributed in B",
-    "/business/company/advisors":                        "A has advisor B",
+    "/sports/sports_team/location":                      "A plays in location B",
+    "/people/person/religion":                           "A follows religion B",
+    "/people/ethnicity/geographic_distribution":         "A is ethnicity found in location B",
+    "/business/company/advisors":                        "A is a company with advisor B",
     "/people/person/ethnicity":                          "A has ethnicity B",
-    "/people/ethnicity/people":                          "A is ethnicity of B",
-    "/people/person/profession":                         "A has profession B",
+    "/people/ethnicity/people":                          "A is the ethnicity OF person B",
+    "/people/person/profession":                         "A's profession is B",
     "/business/company/industry":                        "A is in industry B",
 }
 SIMPLE_TO_LABEL = {v: k for k, v in LABEL_TO_SIMPLE.items()}
@@ -68,43 +65,37 @@ if not os.path.exists(args.test_file):
     raise FileNotFoundError(f"Test file not found: {args.test_file}")
 
 
-# ─── English Golden Set (top-6 frequent labels) ───
+# ─── Golden English Demos (directional contrast pairs for non-en fallback) ───
 golden_en_demos = [
     {
-        "sentence": "The devastating earthquake destroyed several rural mountain villages in Sichuan Province, China, leaving hundreds of thousands of residents without power.",
-        "em1": "China",
-        "em2": "Sichuan Province",
-        "label": "A contains B",
+        "sentence": "The devastating earthquake destroyed several villages in Sichuan Province, China, leaving thousands homeless.",
+        "em1": "China", "em2": "Sichuan Province",
+        "label": "A contains location B",
     },
     {
-        "sentence": "The retrospective at the Museum of Modern Art prominently features the early sketches of Diego Rivera, the legendary artist who returned to Mexico after studying in Europe.",
-        "em1": "Diego Rivera",
-        "em2": "Mexico",
+        "sentence": "The agricultural subsidies were criticized across Bavaria, a conservative state in southern Germany.",
+        "em1": "Bavaria", "em2": "Germany",
+        "label": "A is state/province/region of B",
+    },
+    {
+        "sentence": "Following tense negotiations in Tokyo, Japan's bustling capital, diplomats announced a trade agreement.",
+        "em1": "Japan", "em2": "Tokyo",
+        "label": "A's capital is location B",
+    },
+    {
+        "sentence": "Before the presidency, Barack Obama spent years as a community organizer in Chicago.",
+        "em1": "Barack Obama", "em2": "Chicago",
+        "label": "A lived in location B",
+    },
+    {
+        "sentence": "The retrospective features the early sketches of Diego Rivera, the legendary artist who returned to Mexico after studying in Europe.",
+        "em1": "Diego Rivera", "em2": "Mexico",
         "label": "A has nationality B",
     },
     {
-        "sentence": "Following tense negotiations in Tokyo, Japan's bustling capital, diplomats emerged early Tuesday morning to announce a tentative bilateral trade agreement.",
-        "em1": "Japan",
-        "em2": "Tokyo",
-        "label": "A has capital B",
-    },
-    {
-        "sentence": "Before ascending to the presidency, Barack Obama spent his formative years working as a community organizer on the South Side of Chicago.",
-        "em1": "Barack Obama",
-        "em2": "Chicago",
-        "label": "A lives in B",
-    },
-    {
-        "sentence": "The agricultural subsidies proposed by the European Union sparked fierce protests across Bavaria, a conservative state in southern Germany.",
-        "em1": "Bavaria",
-        "em2": "Germany",
-        "label": "A is subdivision of B",
-    },
-    {
-        "sentence": "The sweeping financial regulations were heavily criticized by Jamie Dimon, the chief executive of JPMorgan Chase, during a television interview.",
-        "em1": "Jamie Dimon",
-        "em2": "JPMorgan Chase",
-        "label": "A works for B",
+        "sentence": "The sweeping regulations were criticized by Jamie Dimon, the chief executive of JPMorgan Chase, during an interview.",
+        "em1": "Jamie Dimon", "em2": "JPMorgan Chase",
+        "label": "A works at company B",
     },
 ]
 
@@ -160,7 +151,10 @@ def flatten_to_pairs(data, label_map=None):
             label = rm.get("label", "NA")
             if label_map:
                 label = label_map.get(label, label)
-            simple = LABEL_TO_SIMPLE.get(label, "none")
+            simple = LABEL_TO_SIMPLE.get(label, None)
+            # Skip NA / unknown labels — demos should only be positive relations
+            if simple is None or simple == "none":
+                continue
             pairs.append({
                 "sentence": sent,
                 "em1": rm["em1Text"],
@@ -177,6 +171,8 @@ LANG_TRAIN_FILES = {
     "tcy": "tcy_train.jsonl",
 }
 
+# For English: full English training set as FAISS pool
+# For other langs: target language pool + golden English fallback
 if args.lang == "en":
     lang_data = load_jsonl(os.path.join("en_sft_dataset", "train.jsonl"))
     lang_demos = flatten_to_pairs(lang_data)
@@ -187,11 +183,12 @@ else:
 if len(lang_demos) > 5000:
     lang_demos = random.sample(lang_demos, 5000)
 
-print(f"Demo pool: {len(lang_demos)} {args.lang} + {len(golden_en_demos)} golden en")
+print(f"Demo pool: {len(lang_demos)} {args.lang}" +
+      (f" + {len(golden_en_demos)} golden en" if args.lang != "en" else ""))
 
 
-# ─── FAISS Index (Target Language Only) ───
-print("Building FAISS index for target language...")
+# ─── FAISS Index ───
+print("Building FAISS index...")
 if lang_demos:
     lang_sentences = [d["sentence"] for d in lang_demos]
     vectorizer = TfidfVectorizer(
@@ -211,21 +208,84 @@ else:
 print("FAISS index ready.")
 
 
-# ─── Build label description block for system prompt ───
-LABEL_DESC_BLOCK = "\n".join(f"- {simple}" for simple in SIMPLE_LABELS)
+# ─── Label-balanced selection from FAISS results ───
+def select_balanced_demos(candidates, budget):
+    """Select up to `budget` demos, capping per-label to encourage diversity."""
+    if len(candidates) <= budget:
+        return candidates
 
-SYSTEM_PROMPT = f"""You are a precise relation extraction system.
-Given a sentence, Entity 1 (A), and Entity 2 (B), output the relation from A to B.
+    max_per_label = max(2, budget // 5)
+    selected = []
+    label_counts = Counter()
 
-Valid relation labels (A = Entity 1, B = Entity 2):
+    for demo in candidates:
+        if label_counts[demo["label"]] < max_per_label:
+            selected.append(demo)
+            label_counts[demo["label"]] += 1
+        if len(selected) >= budget:
+            break
+
+    # Fill remaining slots if under budget
+    if len(selected) < budget:
+        for demo in candidates:
+            if demo not in selected:
+                selected.append(demo)
+            if len(selected) >= budget:
+                break
+
+    return selected
+
+
+# ─── System Prompt ───
+LABEL_DESC_BLOCK = """Location relations:
+- "A contains location B" 
+- "A's capital is location B"
+- "A has subdivision B" (A is a country, B is a state/province/region in A)
+- "A is state/province/region of B"
+- "A is neighborhood in B" (A is a neighborhood, B is the city/area)
+
+People relations:
+- "A has nationality B" 
+- "A lived in location B" 
+- "A was born in location B" 
+- "A died in location B" 
+- "A is parent of B"
+- "A's profession is B" 
+- "A follows religion B" 
+
+
+Business relations:
+- "A works at company B" 
+- "A was founded by person B"
+- "A was founded in location B" 
+- "A has investor B" 
+- "A invests in company B"
+- "A is a company with advisor B" 
+- "A is in industry B" 
+
+Sports relations:
+- "A hosts team B" (A is a city/region, B is a team)
+- "A plays in location B" 
+
+Ethnicity relations:
+- "A has ethnicity B" (A is a person, B is an ethnicity)
+- "A is the ethnicity OF person B" (A is an ethnicity, B is a person)
+- "A is ethnicity found in location B" (A is an ethnicity, B is a region)
+
+No relation:
+- "none" (no meaningful relation between A and B)"""
+
+SYSTEM_PROMPT = f"""You are a highly precise relation extraction system.
+Given a sentence with two entities, output the relation from Entity 1 (A) to Entity 2 (B).
+
+IMPORTANT: The relation is DIRECTIONAL — always from A to B. Pay close attention to which entity is A and which is B.
+Example: If A="USA", B="Texas" → "A contains location B"
+Example: If A="Texas", B="USA" → "A is state/province/region of location B"
+
+Valid labels:
 {LABEL_DESC_BLOCK}
 
-RULES:
-1. A and B refer to Entity 1 and Entity 2 respectively. The relation is ALWAYS from A to B.
-   Example: If A is "USA" and B is "Texas", the answer is "A contains B".
-   Example: If A is "Texas" and B is "USA", the answer is "A is subdivision of B".
-2. If no clear relation exists, output: none
-3. Output ONLY one of the valid labels above, exactly as written."""
+Output ONLY one valid label exactly as written above."""
 
 
 def build_prompt(test_sentence, em1, em2, demos):
@@ -242,22 +302,19 @@ def build_prompt(test_sentence, em1, em2, demos):
     return messages
 
 
-# ─── Post-Processing (fallback for HF backend without constrained decoding) ───
+# ─── Post-Processing ───
 def enforce_label(raw_output):
     """Map raw model output -> simplified label -> ontology path."""
     text = raw_output.strip().split("\n")[0].strip()
 
-    # Direct match (case-sensitive first)
     if text in SIMPLE_TO_LABEL:
         return SIMPLE_TO_LABEL[text]
 
-    # Case-insensitive match
     lower_map = {k.lower(): k for k in SIMPLE_TO_LABEL}
     text_lower = text.lower().strip("\"'.,;:!? ")
     if text_lower in lower_map:
         return SIMPLE_TO_LABEL[lower_map[text_lower]]
 
-    # Fuzzy match on the core verb phrase (strip "A " prefix and " B" suffix)
     def get_core(s):
         s = s.lower()
         if s.startswith("a "):
@@ -278,7 +335,6 @@ def enforce_label(raw_output):
     if best_score > 0.6 and best_label:
         return SIMPLE_TO_LABEL[best_label]
 
-    # Try matching against ontology paths directly
     all_ontology = list(LABEL_TO_SIMPLE.keys())
     path_lower_map = {l.lower(): l for l in all_ontology}
     if text_lower in path_lower_map:
@@ -293,10 +349,10 @@ def enforce_label(raw_output):
 
 # ─── Load Test Data ───
 print(f"Loading test data from {args.test_file}...")
-test_data = load_jsonl(args.test_file)[:500]  # Limit to 500 for faster testing
+test_data = load_jsonl(args.test_file)[:500]  # Limit to 500 for faster inference; remove for full set
 print(f"Test sentences: {len(test_data)}")
 
-# ─── Build All Prompts (Batched Retrieval) ───
+# ─── Build All Prompts ───
 print("Building prompts...")
 
 test_sentences = []
@@ -306,35 +362,43 @@ for sent_idx, entry in enumerate(test_data):
         test_sentences.append(entry["sentText"])
         test_entries.append((sent_idx, mention_idx, entry["sentText"], rm["em1Text"], rm["em2Text"]))
 
-num_lang = min(args.num_demos, len(lang_demos))
-num_en = min(args.max_en_demos, args.num_demos - num_lang)
-k_faiss = min(num_lang, len(lang_demos)) if lang_demos else 0
 
-# Batch TF-IDF transform + FAISS search
+# For English: all slots from FAISS (no golden set needed, pool is huge)
+# For other langs: FAISS target-lang + golden English fallback
+if args.lang == "en":
+    k_faiss = min(args.num_demos, len(lang_demos)) if lang_demos else 0
+    k_en_golden = 0
+else:
+    num_lang = min(args.num_demos, len(lang_demos))
+    k_en_golden = min(args.max_en_demos, args.num_demos - num_lang)
+    k_faiss = min(num_lang, len(lang_demos)) if lang_demos else 0
+
+# Fetch extra candidates for label-balanced filtering
+k_faiss_fetch = min(k_faiss * 3, len(lang_demos)) if lang_demos else 0
+
 all_indices = None
-if vectorizer and lang_index and k_faiss > 0:
-    print(f"Batched FAISS search: {len(test_sentences)} queries, k={k_faiss}...")
+if vectorizer and lang_index and k_faiss_fetch > 0:
+    print(f"Batched FAISS search: {len(test_sentences)} queries, k={k_faiss_fetch}...")
     all_query_vecs = vectorizer.transform(test_sentences).toarray().astype(np.float32)
     faiss.normalize_L2(all_query_vecs)
-    _, all_indices = lang_index.search(all_query_vecs, k_faiss)
+    _, all_indices = lang_index.search(all_query_vecs, k_faiss_fetch)
     print("Batched FAISS search complete.")
 
-# Build prompts using precomputed indices
-k_en = min(num_en, len(golden_en_demos))
 all_prompts = []
 prompt_map = []
 
 for i, (sent_idx, mention_idx, sent_text, em1, em2) in enumerate(tqdm(test_entries, desc="Building prompts")):
     demos = []
 
-    # English golden demos first
-    if k_en > 0:
-        demos.extend(random.sample(golden_en_demos, k_en))
+    # Golden English demos first (only for non-English)
+    if k_en_golden > 0:
+        demos.extend(random.sample(golden_en_demos, min(k_en_golden, len(golden_en_demos))))
 
-    # Target language demos from batched FAISS results (reversed: most similar last)
+    # FAISS-retrieved demos with label balancing, reversed (most similar last)
     if all_indices is not None:
-        lang_results = [lang_demos[idx] for idx in all_indices[i] if idx >= 0]
-        demos.extend(reversed(lang_results))
+        raw_candidates = [lang_demos[idx] for idx in all_indices[i] if idx >= 0]
+        balanced = select_balanced_demos(raw_candidates, k_faiss)
+        demos.extend(reversed(balanced))
 
     messages = build_prompt(sent_text, em1, em2, demos)
     all_prompts.append(messages)
@@ -364,7 +428,6 @@ def run_vllm(all_prompts):
         )
         formatted_prompts.append(text)
 
-    # Constrained decoding: force output to be exactly one of our valid labels
     try:
         from vllm.sampling_params import GuidedDecodingParams
         guided = GuidedDecodingParams(choice=SIMPLE_LABELS)
@@ -375,8 +438,7 @@ def run_vllm(all_prompts):
         )
         print("Using constrained decoding (GuidedDecodingParams).")
     except ImportError:
-        # Older vLLM versions: fall back to no constraint
-        print("WARNING: GuidedDecodingParams not available. Falling back to unconstrained decoding.")
+        print("WARNING: GuidedDecodingParams not available. Falling back to unconstrained.")
         sampling_params = SamplingParams(
             temperature=0.0,
             max_tokens=20,
