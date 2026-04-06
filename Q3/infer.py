@@ -4,9 +4,11 @@ Uses Llama-3.1-8B-Instruct via vLLM or HF Transformers with FAISS-based example 
 Natural language labels with constrained decoding for reliable output.
 """
 
+import os
+os.environ["VLLM_WORKER_MULTIPROC_METHOD"] = "fork"
+
 import json
 import argparse
-import os
 import random
 import numpy as np
 import faiss
@@ -14,8 +16,6 @@ from difflib import get_close_matches, SequenceMatcher
 from sklearn.feature_extraction.text import TfidfVectorizer
 from tqdm import tqdm
 from collections import Counter
-import multiprocessing
-multiprocessing.set_start_method('fork', force=True)
 
 random.seed(42)
 
@@ -47,7 +47,7 @@ LABEL_TO_SIMPLE = {
     "/business/company/industry":                        "A is in industry B",
 }
 SIMPLE_TO_LABEL = {v: k for k, v in LABEL_TO_SIMPLE.items()}
-SIMPLE_LABELS = list(SIMPLE_TO_LABEL.keys())
+SIMPLE_LABELS = list(SIMPLE_TO_LABEL.keys()) + ["none"]
 
 parser = argparse.ArgumentParser()
 parser.add_argument("lang", type=str, choices=["en", "hi", "kn", "or", "tcy"])
@@ -155,7 +155,7 @@ def flatten_to_pairs(data, label_map=None):
                 label = label_map.get(label, label)
             simple = LABEL_TO_SIMPLE.get(label, None)
             # Skip NA / unknown labels — demos should only be positive relations
-            if simple is None or simple == "none":
+            if simple is None:
                 continue
             pairs.append({
                 "sentence": sent,
@@ -255,7 +255,6 @@ People relations:
 - "A's profession is B" 
 - "A follows religion B" 
 
-
 Business relations:
 - "A works at company B" 
 - "A was founded by person B"
@@ -282,7 +281,7 @@ Given a sentence with two entities, output the relation from Entity 1 (A) to Ent
 
 IMPORTANT: The relation is DIRECTIONAL — always from A to B. Pay close attention to which entity is A and which is B.
 Example: If A="USA", B="Texas" → "A contains location B"
-Example: If A="Texas", B="USA" → "A is state/province/region of location B"
+Example: If A="Texas", B="USA" → "A is state/province/region of B"
 
 Valid labels:
 {LABEL_DESC_BLOCK}
@@ -311,11 +310,15 @@ def enforce_label(raw_output):
 
     if text in SIMPLE_TO_LABEL:
         return SIMPLE_TO_LABEL[text]
+    if text == "none":
+        return "NA"
 
     lower_map = {k.lower(): k for k in SIMPLE_TO_LABEL}
     text_lower = text.lower().strip("\"'.,;:!? ")
     if text_lower in lower_map:
         return SIMPLE_TO_LABEL[lower_map[text_lower]]
+    if text_lower == "none":
+        return "NA"
 
     def get_core(s):
         s = s.lower()
@@ -328,6 +331,8 @@ def enforce_label(raw_output):
     text_core = get_core(text_lower)
     best_score, best_label = 0, None
     for simple_label in SIMPLE_LABELS:
+        if simple_label == "none":
+            continue
         label_core = get_core(simple_label)
         score = SequenceMatcher(None, text_core, label_core).ratio()
         if score > best_score:
@@ -363,7 +368,6 @@ for sent_idx, entry in enumerate(test_data):
     for mention_idx, rm in enumerate(entry.get("relationMentions", [])):
         test_sentences.append(entry["sentText"])
         test_entries.append((sent_idx, mention_idx, entry["sentText"], rm["em1Text"], rm["em2Text"]))
-
 
 # For English: all slots from FAISS (no golden set needed, pool is huge)
 # For other langs: FAISS target-lang + golden English fallback
@@ -490,47 +494,47 @@ def run_hf(all_prompts):
     return results
 
 
-if args.backend == "vllm":
-    raw_outputs = run_vllm(all_prompts)
-else:
-    raw_outputs = run_hf(all_prompts)
-
-
-# ─── Collect Predictions ───
-predictions = {}
-for (sent_idx, mention_idx), raw_text in zip(prompt_map, raw_outputs):
-    en_label = enforce_label(raw_text)
-
-    if args.lang == "en" or en_label == "NA":
-        final_label = en_label
-    elif en_label in en_to_lang:
-        final_label = en_to_lang[en_label]
+if __name__ == '__main__':
+    if args.backend == "vllm":
+        raw_outputs = run_vllm(all_prompts)
     else:
-        final_label = "NA"
+        raw_outputs = run_hf(all_prompts)
 
-    if sent_idx not in predictions:
-        predictions[sent_idx] = {}
-    predictions[sent_idx][mention_idx] = final_label
+    # ─── Collect Predictions ───
+    predictions = {}
+    for (sent_idx, mention_idx), raw_text in zip(prompt_map, raw_outputs):
+        en_label = enforce_label(raw_text)
 
-# ─── Write Output ───
-os.makedirs(args.output_dir, exist_ok=True)
-output_path = os.path.join(args.output_dir, f"output_{args.lang}.jsonl")
+        if args.lang == "en" or en_label == "NA":
+            final_label = en_label
+        elif en_label in en_to_lang:
+            final_label = en_to_lang[en_label]
+        else:
+            final_label = "NA"
 
-with open(output_path, "w", encoding="utf-8") as f:
-    for sent_idx, entry in enumerate(test_data):
-        out_entry = {
-            "articleId": entry.get("articleId", ""),
-            "sentId": entry.get("sentId", ""),
-            "sentText": entry["sentText"],
-            "relationMentions": [],
-        }
-        for mention_idx, rm in enumerate(entry.get("relationMentions", [])):
-            label = predictions.get(sent_idx, {}).get(mention_idx, "NA")
-            out_entry["relationMentions"].append({
-                "em1Text": rm["em1Text"],
-                "em2Text": rm["em2Text"],
-                "label": label,
-            })
-        f.write(json.dumps(out_entry, ensure_ascii=False) + "\n")
+        if sent_idx not in predictions:
+            predictions[sent_idx] = {}
+        predictions[sent_idx][mention_idx] = final_label
 
-print(f"Output written to {output_path}")
+    # ─── Write Output ───
+    os.makedirs(args.output_dir, exist_ok=True)
+    output_path = os.path.join(args.output_dir, f"output_{args.lang}.jsonl")
+
+    with open(output_path, "w", encoding="utf-8") as f:
+        for sent_idx, entry in enumerate(test_data):
+            out_entry = {
+                "articleId": entry.get("articleId", ""),
+                "sentId": entry.get("sentId", ""),
+                "sentText": entry["sentText"],
+                "relationMentions": [],
+            }
+            for mention_idx, rm in enumerate(entry.get("relationMentions", [])):
+                label = predictions.get(sent_idx, {}).get(mention_idx, "NA")
+                out_entry["relationMentions"].append({
+                    "em1Text": rm["em1Text"],
+                    "em2Text": rm["em2Text"],
+                    "label": label,
+                })
+            f.write(json.dumps(out_entry, ensure_ascii=False) + "\n")
+
+    print(f"Output written to {output_path}")
