@@ -16,6 +16,9 @@ from difflib import get_close_matches, SequenceMatcher
 from sklearn.feature_extraction.text import TfidfVectorizer
 from tqdm import tqdm
 from collections import Counter
+import os
+os.environ["VLLM_WORKER_MULTIPROC_METHOD"] = "fork"
+os.environ["VLLM_ATTENTION_BACKEND"] = "XFORMERS" # <--- ADD THIS LINE
 
 random.seed(42)
 
