@@ -423,7 +423,7 @@ def run_vllm(all_prompts):
         tensor_parallel_size=args.tensor_parallel,
         dtype="half",
         max_model_len=2048,
-        gpu_memory_utilization=0.95,
+        gpu_memory_utilization=0.8,
     )
     tokenizer = llm.get_tokenizer()
 
