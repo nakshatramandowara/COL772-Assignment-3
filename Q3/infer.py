@@ -14,6 +14,8 @@ from difflib import get_close_matches, SequenceMatcher
 from sklearn.feature_extraction.text import TfidfVectorizer
 from tqdm import tqdm
 from collections import Counter
+import multiprocessing
+multiprocessing.set_start_method('fork', force=True)
 
 random.seed(42)
 
