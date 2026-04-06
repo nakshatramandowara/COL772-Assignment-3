@@ -5,8 +5,17 @@ Natural language labels with constrained decoding for reliable output.
 """
 
 import os
-os.environ["VLLM_WORKER_MULTIPROC_METHOD"] = "fork"
+import subprocess
 
+# 1. Fix Kaggle's missing CUDA symlink automatically
+subprocess.run("ln -sf /usr/lib/x86_64-linux-gnu/libcuda.so.1 /usr/local/cuda/lib64/libcuda.so", shell=True)
+
+# 2. Disable vLLM's experimental V1 engine to stop it from forcing FlashInfer
+os.environ["VLLM_USE_V1"] = "0"
+
+# 3. Force the pre-compiled Xformers backend
+os.environ["VLLM_ATTENTION_BACKEND"] = "XFORMERS"
+os.environ["VLLM_WORKER_MULTIPROC_METHOD"] = "fork"
 import json
 import argparse
 import random
@@ -16,8 +25,6 @@ from difflib import get_close_matches, SequenceMatcher
 from sklearn.feature_extraction.text import TfidfVectorizer
 from tqdm import tqdm
 from collections import Counter
-import os
-os.environ["VLLM_WORKER_MULTIPROC_METHOD"] = "fork"
 
 random.seed(42)
 
