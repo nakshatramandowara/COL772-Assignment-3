@@ -7,15 +7,17 @@ Natural language labels with constrained decoding for reliable output.
 import os
 import subprocess
 
-# 1. Fix Kaggle's missing CUDA symlink automatically
-subprocess.run("ln -sf /usr/lib/x86_64-linux-gnu/libcuda.so.1 /usr/local/cuda/lib64/libcuda.so", shell=True)
+# 1. Clean up the broken symlink from the previous attempt
+subprocess.run("rm -f /usr/local/cuda/lib64/libcuda.so", shell=True)
 
-# 2. Disable vLLM's experimental V1 engine to stop it from forcing FlashInfer
-os.environ["VLLM_USE_V1"] = "0"
+# 2. Create the correct symlink from the built-in CUDA stubs
+subprocess.run("ln -s /usr/local/cuda/lib64/stubs/libcuda.so /usr/local/cuda/lib64/libcuda.so", shell=True)
 
-# 3. Force the pre-compiled Xformers backend
-os.environ["VLLM_ATTENTION_BACKEND"] = "XFORMERS"
+# 3. Required for Kaggle multi-processing
 os.environ["VLLM_WORKER_MULTIPROC_METHOD"] = "fork"
+
+import json
+# ... rest of your imports
 import json
 import argparse
 import random
