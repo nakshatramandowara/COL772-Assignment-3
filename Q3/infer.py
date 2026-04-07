@@ -425,6 +425,7 @@ def run_vllm(all_prompts):
         dtype="half",
         max_model_len=2048,
         gpu_memory_utilization=0.8,
+        enforce_eager=True,
     )
     tokenizer = llm.get_tokenizer()
 
