@@ -5,12 +5,9 @@ Natural language labels with constrained decoding for reliable output.
 """
 
 import os
-import subprocess
 
+os.environ["VLLM_USE_V1"] = "0"
 os.environ["VLLM_ATTENTION_BACKEND"] = "TORCH_SDPA"
-
-import json
-# ... rest of your imports
 import json
 import argparse
 import random
