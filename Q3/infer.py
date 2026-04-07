@@ -6,8 +6,8 @@ Natural language labels with constrained decoding for reliable output.
 
 import os
 
-os.environ["VLLM_USE_V1"] = "0"
 os.environ["VLLM_ATTENTION_BACKEND"] = "TORCH_SDPA"
+
 import json
 import argparse
 import random
@@ -21,7 +21,7 @@ from collections import Counter
 random.seed(42)
 
 # ─── Natural language label mapping ───
-LABEL_TO_SIMPLE = {                                             
+LABEL_TO_SIMPLE = {
     "/location/location/contains":                       "A contains location B",
     "/people/person/nationality":                        "A has nationality B",
     "/location/country/capital":                         "A's capital is location B",
@@ -49,23 +49,6 @@ LABEL_TO_SIMPLE = {
 }
 SIMPLE_TO_LABEL = {v: k for k, v in LABEL_TO_SIMPLE.items()}
 SIMPLE_LABELS = list(SIMPLE_TO_LABEL.keys()) + ["none"]
-
-parser = argparse.ArgumentParser()
-parser.add_argument("lang", type=str, choices=["en", "hi", "kn", "or", "tcy"])
-parser.add_argument("--test_file", type=str, default="en_sft_dataset/valid.jsonl")
-parser.add_argument("--output_dir", type=str, default="Q3/outputs")
-parser.add_argument("--data_dir", type=str, default="sft_dataset")
-parser.add_argument("--num_demos", type=int, default=10)
-parser.add_argument("--max_en_demos", type=int, default=4)
-parser.add_argument("--tensor_parallel", type=int, default=1)
-parser.add_argument("--seed", type=int, default=42)
-parser.add_argument("--model_name", type=str, default="meta-llama/Meta-Llama-3.1-8B-Instruct")
-parser.add_argument("--backend", type=str, default="vllm", choices=["vllm", "hf"])
-
-args = parser.parse_args()
-MODEL_NAME = args.model_name
-if not os.path.exists(args.test_file):
-    raise FileNotFoundError(f"Test file not found: {args.test_file}")
 
 
 # ─── Golden English Demos (directional contrast pairs for non-en fallback) ───
@@ -104,10 +87,6 @@ golden_en_demos = [
 
 
 # ─── Label Maps ───
-def load_label_map(path):
-    with open(path) as f:
-        return json.load(f)
-
 LANG_MAP_FILES = {
     "hi": "hi_map.json",
     "kn": "kn_map.json",
@@ -115,12 +94,17 @@ LANG_MAP_FILES = {
     "tcy": "tcy_map.json",
 }
 
-if args.lang == "en":
-    en_to_lang = {}
-    lang_to_en = {}
-else:
-    en_to_lang = load_label_map(os.path.join(args.data_dir, LANG_MAP_FILES[args.lang]))
-    lang_to_en = {v: k for k, v in en_to_lang.items()}
+LANG_TRAIN_FILES = {
+    "hi": "hi_train.jsonl",
+    "kn": "kn_train.jsonl",
+    "or": "or_train.jsonl",
+    "tcy": "tcy_train.jsonl",
+}
+
+
+def load_label_map(path):
+    with open(path) as f:
+        return json.load(f)
 
 
 # ─── Data Loading ───
@@ -155,7 +139,6 @@ def flatten_to_pairs(data, label_map=None):
             if label_map:
                 label = label_map.get(label, label)
             simple = LABEL_TO_SIMPLE.get(label, None)
-            # Skip NA / unknown labels — demos should only be positive relations
             if simple is None:
                 continue
             pairs.append({
@@ -167,53 +150,8 @@ def flatten_to_pairs(data, label_map=None):
     return pairs
 
 
-LANG_TRAIN_FILES = {
-    "hi": "hi_train.jsonl",
-    "kn": "kn_train.jsonl",
-    "or": "or_train.jsonl",
-    "tcy": "tcy_train.jsonl",
-}
-
-# For English: full English training set as FAISS pool
-# For other langs: target language pool + golden English fallback
-if args.lang == "en":
-    lang_data = load_jsonl(os.path.join("en_sft_dataset", "train.jsonl"))
-    lang_demos = flatten_to_pairs(lang_data)
-else:
-    lang_data = load_jsonl(os.path.join(args.data_dir, LANG_TRAIN_FILES[args.lang]))
-    lang_demos = flatten_to_pairs(lang_data, label_map=lang_to_en)
-
-if len(lang_demos) > 5000:
-    lang_demos = random.sample(lang_demos, 5000)
-
-print(f"Demo pool: {len(lang_demos)} {args.lang}" +
-      (f" + {len(golden_en_demos)} golden en" if args.lang != "en" else ""))
-
-
-# ─── FAISS Index ───
-print("Building FAISS index...")
-if lang_demos:
-    lang_sentences = [d["sentence"] for d in lang_demos]
-    vectorizer = TfidfVectorizer(
-        max_features=10000,
-        analyzer="char_wb",
-        ngram_range=(2, 4),
-        sublinear_tf=True,
-    )
-    lang_features = vectorizer.fit_transform(lang_sentences)
-    lang_dense = np.ascontiguousarray(lang_features.toarray(), dtype=np.float32)
-    faiss.normalize_L2(lang_dense)
-    lang_index = faiss.IndexFlatIP(lang_dense.shape[1])
-    lang_index.add(lang_dense)
-else:
-    vectorizer = None
-    lang_index = None
-print("FAISS index ready.")
-
-
 # ─── Label-balanced selection from FAISS results ───
 def select_balanced_demos(candidates, budget):
-    """Select up to `budget` demos, capping per-label to encourage diversity."""
     if len(candidates) <= budget:
         return candidates
 
@@ -228,7 +166,6 @@ def select_balanced_demos(candidates, budget):
         if len(selected) >= budget:
             break
 
-    # Fill remaining slots if under budget
     if len(selected) < budget:
         for demo in candidates:
             if demo not in selected:
@@ -306,7 +243,6 @@ def build_prompt(test_sentence, em1, em2, demos):
 
 # ─── Post-Processing ───
 def enforce_label(raw_output):
-    """Map raw model output -> simplified label -> ontology path."""
     text = raw_output.strip().split("\n")[0].strip()
 
     if text in SIMPLE_TO_LABEL:
@@ -355,73 +291,14 @@ def enforce_label(raw_output):
     return "NA"
 
 
-# ─── Load Test Data ───
-print(f"Loading test data from {args.test_file}...")
-test_data = load_jsonl(args.test_file)[:200]  # Limit to 200 for faster inference; remove for full set
-print(f"Test sentences: {len(test_data)}")
-
-# ─── Build All Prompts ───
-print("Building prompts...")
-
-test_sentences = []
-test_entries = []
-for sent_idx, entry in enumerate(test_data):
-    for mention_idx, rm in enumerate(entry.get("relationMentions", [])):
-        test_sentences.append(entry["sentText"])
-        test_entries.append((sent_idx, mention_idx, entry["sentText"], rm["em1Text"], rm["em2Text"]))
-
-# For English: all slots from FAISS (no golden set needed, pool is huge)
-# For other langs: FAISS target-lang + golden English fallback
-if args.lang == "en":
-    k_faiss = min(args.num_demos, len(lang_demos)) if lang_demos else 0
-    k_en_golden = 0
-else:
-    num_lang = min(args.num_demos, len(lang_demos))
-    k_en_golden = min(args.max_en_demos, args.num_demos - num_lang)
-    k_faiss = min(num_lang, len(lang_demos)) if lang_demos else 0
-
-# Fetch extra candidates for label-balanced filtering
-k_faiss_fetch = min(k_faiss * 3, len(lang_demos)) if lang_demos else 0
-
-all_indices = None
-if vectorizer and lang_index and k_faiss_fetch > 0:
-    print(f"Batched FAISS search: {len(test_sentences)} queries, k={k_faiss_fetch}...")
-    all_query_vecs = vectorizer.transform(test_sentences).toarray().astype(np.float32)
-    faiss.normalize_L2(all_query_vecs)
-    _, all_indices = lang_index.search(all_query_vecs, k_faiss_fetch)
-    print("Batched FAISS search complete.")
-
-all_prompts = []
-prompt_map = []
-
-for i, (sent_idx, mention_idx, sent_text, em1, em2) in enumerate(tqdm(test_entries, desc="Building prompts")):
-    demos = []
-
-    # Golden English demos first (only for non-English)
-    if k_en_golden > 0:
-        demos.extend(random.sample(golden_en_demos, min(k_en_golden, len(golden_en_demos))))
-
-    # FAISS-retrieved demos with label balancing, reversed (most similar last)
-    if all_indices is not None:
-        raw_candidates = [lang_demos[idx] for idx in all_indices[i] if idx >= 0]
-        balanced = select_balanced_demos(raw_candidates, k_faiss)
-        demos.extend(reversed(balanced))
-
-    messages = build_prompt(sent_text, em1, em2, demos)
-    all_prompts.append(messages)
-    prompt_map.append((sent_idx, mention_idx))
-
-print(f"Total prompts: {len(all_prompts)}")
-
-
 # ─── Inference ───
-def run_vllm(all_prompts):
+def run_vllm(all_prompts, model_name, tensor_parallel):
     from vllm import LLM, SamplingParams
 
     print("Loading model via vLLM...")
     llm = LLM(
-        model=MODEL_NAME,
-        tensor_parallel_size=args.tensor_parallel,
+        model=model_name,
+        tensor_parallel_size=tensor_parallel,
         dtype="half",
         max_model_len=2048,
         gpu_memory_utilization=0.8,
@@ -460,14 +337,14 @@ def run_vllm(all_prompts):
     return [o.outputs[0].text for o in outputs]
 
 
-def run_hf(all_prompts):
+def run_hf(all_prompts, model_name):
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
     print("Loading model via HF Transformers...")
-    tokenizer = AutoTokenizer.from_pretrained(MODEL_NAME)
+    tokenizer = AutoTokenizer.from_pretrained(model_name)
     model = AutoModelForCausalLM.from_pretrained(
-        MODEL_NAME, torch_dtype=torch.float16, device_map="auto"
+        model_name, torch_dtype=torch.float16, device_map="auto"
     )
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
@@ -496,11 +373,134 @@ def run_hf(all_prompts):
     return results
 
 
+# ═══════════════════════════════════════════════════════════════════════
+# Everything below runs ONLY in the main process — spawned vLLM workers
+# will import this file but skip all of it.
+# ═══════════════════════════════════════════════════════════════════════
 if __name__ == '__main__':
-    if args.backend == "vllm":
-        raw_outputs = run_vllm(all_prompts)
+    parser = argparse.ArgumentParser()
+    parser.add_argument("lang", type=str, choices=["en", "hi", "kn", "or", "tcy"])
+    parser.add_argument("--test_file", type=str, default="en_sft_dataset/valid.jsonl")
+    parser.add_argument("--output_dir", type=str, default="Q3/outputs")
+    parser.add_argument("--data_dir", type=str, default="sft_dataset")
+    parser.add_argument("--num_demos", type=int, default=10)
+    parser.add_argument("--max_en_demos", type=int, default=4)
+    parser.add_argument("--tensor_parallel", type=int, default=2)
+    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--model_name", type=str, default="meta-llama/Meta-Llama-3.1-8B-Instruct")
+    parser.add_argument("--backend", type=str, default="vllm", choices=["vllm", "hf"])
+    args = parser.parse_args()
+
+    MODEL_NAME = args.model_name
+    if not os.path.exists(args.test_file):
+        raise FileNotFoundError(f"Test file not found: {args.test_file}")
+
+    # ─── Label Maps ───
+    if args.lang == "en":
+        en_to_lang = {}
+        lang_to_en = {}
     else:
-        raw_outputs = run_hf(all_prompts)
+        en_to_lang = load_label_map(os.path.join(args.data_dir, LANG_MAP_FILES[args.lang]))
+        lang_to_en = {v: k for k, v in en_to_lang.items()}
+
+    # ─── Load Demo Pool ───
+    if args.lang == "en":
+        lang_data = load_jsonl(os.path.join("en_sft_dataset", "train.jsonl"))
+        lang_demos = flatten_to_pairs(lang_data)
+    else:
+        lang_data = load_jsonl(os.path.join(args.data_dir, LANG_TRAIN_FILES[args.lang]))
+        lang_demos = flatten_to_pairs(lang_data, label_map=lang_to_en)
+
+    if len(lang_demos) > 5000:
+        lang_demos = random.sample(lang_demos, 5000)
+
+    print(f"Demo pool: {len(lang_demos)} {args.lang}" +
+          (f" + {len(golden_en_demos)} golden en" if args.lang != "en" else ""))
+
+    # ─── FAISS Index ───
+    print("Building FAISS index...")
+    if lang_demos:
+        lang_sentences = [d["sentence"] for d in lang_demos]
+        vectorizer = TfidfVectorizer(
+            max_features=10000,
+            analyzer="char_wb",
+            ngram_range=(2, 4),
+            sublinear_tf=True,
+        )
+        lang_features = vectorizer.fit_transform(lang_sentences)
+        lang_dense = np.ascontiguousarray(lang_features.toarray(), dtype=np.float32)
+        faiss.normalize_L2(lang_dense)
+        lang_index = faiss.IndexFlatIP(lang_dense.shape[1])
+        lang_index.add(lang_dense)
+    else:
+        vectorizer = None
+        lang_index = None
+    print("FAISS index ready.")
+
+    # ─── Load Test Data ───
+    print(f"Loading test data from {args.test_file}...")
+    test_data = load_jsonl(args.test_file)[:200]  # Limit to 200 for faster testing; remove this slice for full evaluation
+    print(f"Test sentences: {len(test_data)}")
+
+    # ─── Build All Prompts ───
+    print("Building prompts...")
+
+    test_sentences = []
+    test_entries = []
+    for sent_idx, entry in enumerate(test_data):
+        for mention_idx, rm in enumerate(entry.get("relationMentions", [])):
+            test_sentences.append(entry["sentText"])
+            test_entries.append((sent_idx, mention_idx, entry["sentText"], rm["em1Text"], rm["em2Text"]))
+
+    if args.lang == "en":
+        k_faiss = min(args.num_demos, len(lang_demos)) if lang_demos else 0
+        k_en_golden = 0
+    else:
+        num_lang = min(args.num_demos, len(lang_demos))
+        k_en_golden = min(args.max_en_demos, args.num_demos - num_lang)
+        k_faiss = min(num_lang, len(lang_demos)) if lang_demos else 0
+
+    k_faiss_fetch = min(k_faiss * 3, len(lang_demos)) if lang_demos else 0
+
+    all_indices = None
+    if vectorizer and lang_index and k_faiss_fetch > 0:
+        print(f"Batched FAISS search: {len(test_sentences)} queries, k={k_faiss_fetch}...")
+        all_query_vecs = vectorizer.transform(test_sentences).toarray().astype(np.float32)
+        faiss.normalize_L2(all_query_vecs)
+        _, all_indices = lang_index.search(all_query_vecs, k_faiss_fetch)
+        print("Batched FAISS search complete.")
+
+    all_prompts = []
+    prompt_map = []
+
+    for i, (sent_idx, mention_idx, sent_text, em1, em2) in enumerate(tqdm(test_entries, desc="Building prompts")):
+        demos = []
+
+        if k_en_golden > 0:
+            demos.extend(random.sample(golden_en_demos, min(k_en_golden, len(golden_en_demos))))
+
+        if all_indices is not None:
+            raw_candidates = [lang_demos[idx] for idx in all_indices[i] if idx >= 0]
+            balanced = select_balanced_demos(raw_candidates, k_faiss)
+            demos.extend(reversed(balanced))
+
+        messages = build_prompt(sent_text, em1, em2, demos)
+        all_prompts.append(messages)
+        prompt_map.append((sent_idx, mention_idx))
+
+    print(f"Total prompts: {len(all_prompts)}")
+
+    # ─── Free FAISS / vectorizer memory before loading model ───
+    del lang_dense, lang_features, lang_index, vectorizer, all_query_vecs, all_indices
+    del lang_data, lang_demos, lang_sentences
+    import gc
+    gc.collect()
+
+    # ─── Inference ───
+    if args.backend == "vllm":
+        raw_outputs = run_vllm(all_prompts, MODEL_NAME, args.tensor_parallel)
+    else:
+        raw_outputs = run_hf(all_prompts, MODEL_NAME)
 
     # ─── Collect Predictions ───
     predictions = {}
