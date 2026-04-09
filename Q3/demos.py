@@ -248,10 +248,10 @@ class DemoEngine:
         from collections import Counter
         key_counts = Counter()
         for demo in self.lang_demos:
-            key_counts[(demo["sentence"], demo["em1"], demo["em2"])] += 1
+            key_counts[ (demo["em1"], demo["em2"]) ] += 1
         self.lang_demos = [
             d for d in self.lang_demos
-            if key_counts[(d["sentence"], d["em1"], d["em2"])] == 1
+            if key_counts[(d["em1"], d["em2"])] == 1
         ]
         # Build FAISS index
         self.vectorizer = None
