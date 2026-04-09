@@ -131,7 +131,7 @@ if __name__ == '__main__':
         lang=args.lang,
         data_dir=args.data_dir,
         num_demos=args.num_demos,
-        max_en_demos=args.max_en_demos,
+        golden_demos=args.golden_demos,
     )
 
     # ─── Load Test Data ───
