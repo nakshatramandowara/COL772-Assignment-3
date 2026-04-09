@@ -245,6 +245,14 @@ class DemoEngine:
         if len(self.lang_demos) > max_pool:
             self.lang_demos = random.sample(self.lang_demos, max_pool)
 
+        from collections import Counter
+        key_counts = Counter()
+        for demo in self.lang_demos:
+            key_counts[(demo["sentence"], demo["em1"], demo["em2"])] += 1
+        self.lang_demos = [
+            d for d in self.lang_demos
+            if key_counts[(d["sentence"], d["em1"], d["em2"])] == 1
+        ]
         # Build FAISS index
         self.vectorizer = None
         self.index = None
@@ -339,6 +347,7 @@ if __name__ == "__main__":
     )
 
     demos = engine.get_demos(args.query, args.em1, args.em2)
+    
     prompt = engine.build_prompt(args.query, args.em1, args.em2)
 
     print(f"\n{'='*70}")
