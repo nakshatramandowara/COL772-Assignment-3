@@ -350,7 +350,7 @@ if __name__ == "__main__":
     for i, d in enumerate(demos):
         source = "golden" if d in GOLDEN_EN_DEMOS else "faiss"
         print(f"\n  [{i+1}] ({source}) label: {d['label']}")
-        print(f"      sent:  {d['sentence'][:120]}...")
+        print(f"      sent:  {d['sentence']}...")
         print(f"      em1={d['em1']}  em2={d['em2']}")
 
     print(f"\n── Full Prompt ({len(prompt)} messages) ──")
@@ -359,7 +359,7 @@ if __name__ == "__main__":
         content = msg["content"]
         if role == "SYSTEM":
             print(f"\n  [{role}] ({len(content)} chars, truncated)")
-            print(f"    {content[:200]}...")
+            print(f"    {content}...")#
         else:
             print(f"\n  [{role}]")
             print(f"    {content}")
