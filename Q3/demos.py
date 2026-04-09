@@ -11,6 +11,7 @@ import random
 import numpy as np
 import faiss
 from collections import Counter
+from sklearn.feature_extraction.text import TfidfVectorizer
 
 random.seed(42)
 
