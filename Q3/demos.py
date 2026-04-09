@@ -148,7 +148,9 @@ Output ONLY one valid label exactly as written above.
 SPECIFICITY: When multiple relations could apply, choose the most specific one.
 Example:A="China", B="Beijing" → "A's capital is location B" (more specific than "A contains location B")
 """
-
+def load_label_map(path):
+    with open(path) as f:
+        return json.load(f)
 
 # ─── Data Loading ───
 def load_jsonl(path):
