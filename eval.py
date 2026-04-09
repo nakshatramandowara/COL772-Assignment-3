@@ -17,7 +17,9 @@ def normalize_entities(data):
             for r in data["relationMentions"]
         ]
     return []
-
+def load_label_map(path):
+    with open(path) as f:
+        return json.load(f)
 def evaluate_files(pred_file, ref_file, n_print=8, n_worst_examples=10, target_classes=None):
     all_true = []
     all_pred = []
