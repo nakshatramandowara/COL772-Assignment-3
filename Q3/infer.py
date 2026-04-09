@@ -1,10 +1,19 @@
 """
 Task 3: In-Context Learning for Cross-Lingual Relation Extraction
 Uses Llama-3.1-8B-Instruct via vLLM or HF Transformers.
-Demo selection and prompt logic imported from demo.py.
+Demo selection and prompt logic imported from demos.py.
 """
 
 import os
+os.environ["VLLM_ATTENTION_BACKEND"] = "TORCH_SDPA"
+import sys
+sys.modules["flashinfer"] = None
+sys.modules["flashinfer.decode"] = None
+sys.modules["flashinfer.prefill"] = None
+sys.modules["flashinfer.jit"] = None
+sys.modules["flashinfer.jit.core"] = None
+sys.modules["flashinfer.jit.cpp_ext"] = None
+
 import json
 import argparse
 import gc
@@ -12,7 +21,7 @@ from tqdm import tqdm
 
 from demos import (
     DemoEngine, SIMPLE_LABELS, LANG_MAP_FILES,
-    load_label_map, load_jsonl,enforce_label
+    load_label_map, load_jsonl, enforce_label,
 )
 
 
@@ -117,7 +126,7 @@ if __name__ == '__main__':
     else:
         en_to_lang = load_label_map(os.path.join(args.data_dir, LANG_MAP_FILES[args.lang]))
 
-    # ─── Demo Engine ───
+    # ─── Demo Engine (loads Llama embeddings, builds FAISS) ───
     engine = DemoEngine(
         lang=args.lang,
         data_dir=args.data_dir,
@@ -143,7 +152,7 @@ if __name__ == '__main__':
 
     print(f"Total prompts: {len(all_prompts)}")
 
-    # ─── Free FAISS memory ───
+    # ─── Free embedder + FAISS memory before loading LLM ───
     engine.free_index()
     del engine
     gc.collect()

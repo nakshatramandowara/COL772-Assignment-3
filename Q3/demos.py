@@ -1,16 +1,15 @@
 """
 Demo selection logic for Task 3 ICL.
-- Import `build_demo_engine` and `get_demos` from infer_task3.py
-- Or run standalone: python demo.py <lang> --query "sentence" --em1 "X" --em2 "Y"
+- Import DemoEngine, SIMPLE_LABELS, etc. from infer_task3.py
+- Or run standalone: python demos.py <lang> --query "sentence" --em1 "X" --em2 "Y"
 """
 
-from difflib import get_close_matches,SequenceMatcher
+from difflib import get_close_matches, SequenceMatcher
 import os
 import json
 import random
 import numpy as np
 import faiss
-from sklearn.feature_extraction.text import TfidfVectorizer
 from collections import Counter
 
 random.seed(42)
@@ -64,10 +63,10 @@ GOLDEN_EN_DEMOS = [
         "label": "A's capital is location B",
     },
     {
-    "sentence": "It was also fictionalized in one of the longest novels ever written, ''Sironia, Texas'' by Madison Cooper, a 1,731-page epic published in two volumes in 1953.",
-    "em1": "Madison Cooper", "em2": "Texas",
-    "label": "A lived in location B",
-},
+        "sentence": "It was also fictionalized in one of the longest novels ever written, ''Sironia, Texas'' by Madison Cooper, a 1,731-page epic published in two volumes in 1953.",
+        "em1": "Madison Cooper", "em2": "Texas",
+        "label": "A lived in location B",
+    },
     {
         "sentence": "The retrospective features the early sketches of Diego Rivera, the legendary artist who returned to Mexico after studying in Europe.",
         "em1": "Diego Rivera", "em2": "Mexico",
@@ -149,11 +148,14 @@ Output ONLY one valid label exactly as written above.
 SPECIFICITY: When multiple relations could apply, choose the most specific one.
 Example:A="China", B="Beijing" → "A's capital is location B" (more specific than "A contains location B")
 """
+
+
 def load_label_map(path):
     with open(path) as f:
         return json.load(f)
+
+
 def enforce_label(raw_output):
-    """Map raw model output -> simplified label -> ontology path."""
     text = raw_output.strip().split("\n")[0].strip()
 
     if text in SIMPLE_TO_LABEL:
@@ -297,52 +299,75 @@ class DemoEngine:
         if len(self.lang_demos) > max_pool:
             self.lang_demos = random.sample(self.lang_demos, max_pool)
 
-        from collections import Counter
+        # Deduplicate: drop (sentence, em1, em2) triples with conflicting labels
         key_counts = Counter()
         for demo in self.lang_demos:
-            key_counts[ (demo["em1"], demo["em2"]) ] += 1
+            key_counts[(demo["sentence"], demo["em1"], demo["em2"])] += 1
         self.lang_demos = [
             d for d in self.lang_demos
-            if key_counts[(d["em1"], d["em2"])] == 1
+            if key_counts[(d["sentence"], d["em1"], d["em2"])] == 1
         ]
-        # Build FAISS index
-        self.vectorizer = None
-        self.index = None
+
+        # Compute k values
+        num_lang = min(num_demos, len(self.lang_demos))
+        self.k_golden = min(max_en_demos, num_demos - num_lang) if num_lang < num_demos else 0
+        self.k_faiss = min(num_lang, len(self.lang_demos)) if self.lang_demos else 0
+        self.k_faiss_fetch = min(self.k_faiss * 3, len(self.lang_demos)) if self.lang_demos else 0
+
+        # Build lang FAISS index (TF-IDF char n-grams)
+        self.lang_vectorizer = None
+        self.lang_index = None
         self.lang_dense = None
         if self.lang_demos:
             sentences = [d["sentence"] for d in self.lang_demos]
-            self.vectorizer = TfidfVectorizer(
-                max_features=10000,
-                analyzer="char_wb",
-                ngram_range=(2, 4),
-                sublinear_tf=True,
+            self.lang_vectorizer = TfidfVectorizer(
+                max_features=10000, analyzer="char_wb",
+                ngram_range=(2, 4), sublinear_tf=True,
             )
-            features = self.vectorizer.fit_transform(sentences)
+            features = self.lang_vectorizer.fit_transform(sentences)
             self.lang_dense = np.ascontiguousarray(features.toarray(), dtype=np.float32)
             faiss.normalize_L2(self.lang_dense)
-            self.index = faiss.IndexFlatIP(self.lang_dense.shape[1])
-            self.index.add(self.lang_dense)
+            self.lang_index = faiss.IndexFlatIP(self.lang_dense.shape[1])
+            self.lang_index.add(self.lang_dense)
 
+        # Build golden FAISS index (separate TF-IDF)
+        self.gold_vectorizer = None
+        self.gold_index = None
+        self.gold_dense = None
+        if GOLDEN_EN_DEMOS and self.k_golden > 0:
+            gold_sentences = [d["sentence"] for d in GOLDEN_EN_DEMOS]
+            self.gold_vectorizer = TfidfVectorizer(
+                max_features=5000, analyzer="char_wb",
+                ngram_range=(2, 4), sublinear_tf=True,
+            )
+            gold_features = self.gold_vectorizer.fit_transform(gold_sentences)
+            self.gold_dense = np.ascontiguousarray(gold_features.toarray(), dtype=np.float32)
+            faiss.normalize_L2(self.gold_dense)
+            self.gold_index = faiss.IndexFlatIP(self.gold_dense.shape[1])
+            self.gold_index.add(self.gold_dense)
 
-        num_lang = min(num_demos, len(self.lang_demos))
-        self.k_en_golden = min(max_en_demos, num_demos - num_lang)
-        self.k_faiss = min(num_lang, len(self.lang_demos)) if self.lang_demos else 0
-
-        self.k_faiss_fetch = min(self.k_faiss * 3, len(self.lang_demos)) if self.lang_demos else 0
+        print(f"Demo pool: {len(self.lang_demos)} lang + {len(GOLDEN_EN_DEMOS)} golden "
+              f"(k_faiss={self.k_faiss}, k_golden={self.k_golden})")
 
     def get_demos(self, sentence, em1, em2):
         """Return ordered list of demo dicts for a single test instance."""
         demos = []
 
-        # Golden English demos first (for non-en)
-        if self.k_en_golden > 0:
-            demos.extend(random.sample(GOLDEN_EN_DEMOS, min(self.k_en_golden, len(GOLDEN_EN_DEMOS))))
+        # Golden demos via FAISS (or random fallback for non-English)
+        if self.k_golden > 0:
+            if self.gold_vectorizer and self.gold_index:
+                qvec = self.gold_vectorizer.transform([sentence]).toarray().astype(np.float32)
+                faiss.normalize_L2(qvec)
+                _, indices = self.gold_index.search(qvec, self.k_golden)
+                demos.extend([GOLDEN_EN_DEMOS[idx] for idx in indices[0] if idx >= 0])
+            else:
+                demos.extend(random.sample(GOLDEN_EN_DEMOS, min(self.k_golden, len(GOLDEN_EN_DEMOS))))
 
-        # FAISS retrieval
-        if self.vectorizer and self.index and self.k_faiss_fetch > 0:
-            qvec = self.vectorizer.transform([sentence]).toarray().astype(np.float32)
+        # Lang demos via FAISS
+        if self.lang_vectorizer and self.lang_index and self.k_faiss_fetch > 0:
+            qvec = self.lang_vectorizer.transform([sentence]).toarray().astype(np.float32)
             faiss.normalize_L2(qvec)
-            _, indices = self.index.search(qvec, self.k_faiss_fetch)
+            _, indices = self.lang_index.search(qvec, self.k_faiss_fetch)
             raw_candidates = [self.lang_demos[idx] for idx in indices[0] if idx >= 0]
             balanced = select_balanced_demos(raw_candidates, self.k_faiss)
             demos.extend(reversed(balanced))
@@ -363,10 +388,10 @@ class DemoEngine:
 
     def free_index(self):
         """Free FAISS memory before loading the LLM."""
-        del self.lang_dense, self.index, self.vectorizer
-        self.lang_dense = None
-        self.index = None
-        self.vectorizer = None
+        del self.lang_dense, self.lang_index, self.lang_vectorizer
+        del self.gold_dense, self.gold_index, self.gold_vectorizer
+        self.lang_dense = self.lang_index = self.lang_vectorizer = None
+        self.gold_dense = self.gold_index = self.gold_vectorizer = None
         import gc
         gc.collect()
 
@@ -395,7 +420,6 @@ if __name__ == "__main__":
     )
 
     demos = engine.get_demos(args.query, args.em1, args.em2)
-    
     prompt = engine.build_prompt(args.query, args.em1, args.em2)
 
     print(f"\n{'='*70}")
@@ -407,16 +431,11 @@ if __name__ == "__main__":
     for i, d in enumerate(demos):
         source = "golden" if d in GOLDEN_EN_DEMOS else "faiss"
         print(f"\n  [{i+1}] ({source}) label: {d['label']}")
-        print(f"      sent:  {d['sentence']}...")
+        print(f"      sent:  {d['sentence']}")
         print(f"      em1={d['em1']}  em2={d['em2']}")
 
     print(f"\n── Full Prompt ({len(prompt)} messages) ──")
     for msg in prompt:
         role = msg["role"].upper()
-        content = msg["content"]
-        if role == "SYSTEM":
-            print(f"\n  [{role}] ({len(content)} chars, truncated)")
-            print(f"    {content}...")#
-        else:
-            print(f"\n  [{role}]")
-            print(f"    {content}")
+        print(f"\n  [{role}]")
+        print(f"    {msg['content']}")
