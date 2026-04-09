@@ -277,10 +277,10 @@ def select_balanced_demos(candidates, budget):
 # ─── Demo Engine ───
 class DemoEngine:
     def __init__(self, lang, data_dir="sft_dataset", en_data_dir="en_sft_dataset",
-                 num_demos=10, max_en_demos=4, max_pool=10000):
+                 num_demos=10,golden_demos=4, max_pool=10000):
         self.lang = lang
         self.num_demos = num_demos
-        self.max_en_demos = max_en_demos
+        
 
         # Load label maps
         if lang == "en":
@@ -303,16 +303,16 @@ class DemoEngine:
         # Deduplicate: drop (sentence, em1, em2) triples with conflicting labels
         key_counts = Counter()
         for demo in self.lang_demos:
-            key_counts[(demo["sentence"], demo["em1"], demo["em2"])] += 1
+            key_counts[ demo["em1"], demo["em2"]] += 1
         self.lang_demos = [
             d for d in self.lang_demos
-            if key_counts[(d["sentence"], d["em1"], d["em2"])] == 1
+            if key_counts[(d["em1"], d["em2"])] == 1
         ]
 
         # Compute k values
-        num_lang = min(num_demos, len(self.lang_demos))
-        self.k_golden = min(max_en_demos, num_demos - num_lang) if num_lang < num_demos else 0
-        self.k_faiss = min(num_lang, len(self.lang_demos)) if self.lang_demos else 0
+       
+        self.k_golden = golden_demos
+        self.k_faiss = num_demos - self.k_golden
         self.k_faiss_fetch = min(self.k_faiss * 3, len(self.lang_demos)) if self.lang_demos else 0
 
         # Build lang FAISS index (TF-IDF char n-grams)
@@ -409,7 +409,7 @@ if __name__ == "__main__":
     parser.add_argument("--data_dir", type=str, default="sft_dataset")
     parser.add_argument("--en_data_dir", type=str, default="en_sft_dataset")
     parser.add_argument("--num_demos", type=int, default=10)
-    parser.add_argument("--max_en_demos", type=int, default=4)
+    parser.add_argument("--golden_demos", type=int, default=4)
     args = parser.parse_args()
 
     engine = DemoEngine(
@@ -417,7 +417,7 @@ if __name__ == "__main__":
         data_dir=args.data_dir,
         en_data_dir=args.en_data_dir,
         num_demos=args.num_demos,
-        max_en_demos=args.max_en_demos,
+        golden_demos=args.golden_demos,
     )
 
     demos = engine.get_demos(args.query, args.em1, args.em2)

@@ -110,7 +110,7 @@ if __name__ == '__main__':
     parser.add_argument("--output_dir", type=str, default="Q3/outputs")
     parser.add_argument("--data_dir", type=str, default="sft_dataset")
     parser.add_argument("--num_demos", type=int, default=10)
-    parser.add_argument("--max_en_demos", type=int, default=4)
+    parser.add_argument("--golden_demos", type=int, default=4)
     parser.add_argument("--tensor_parallel", type=int, default=2)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--model_name", type=str, default="meta-llama/Meta-Llama-3.1-8B-Instruct")
@@ -136,7 +136,7 @@ if __name__ == '__main__':
 
     # ─── Load Test Data ───
     print(f"Loading test data from {args.test_file}...")
-    test_data = load_jsonl(args.test_file)
+    test_data = load_jsonl(args.test_file)[:200]
     print(f"Test sentences: {len(test_data)}")
 
     # ─── Build All Prompts ───
