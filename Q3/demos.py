@@ -306,10 +306,10 @@ class DemoEngine:
         demos = self.get_demos(sentence, em1, em2)
         messages = [{"role": "system", "content": SYSTEM_PROMPT}]
         for demo in demos:
-            user_msg = f'Sentence: "{demo["sentence"]}"\nEntity 1 (A): {demo["em1"]}\nEntity 2 (B): {demo["em2"]}'
+            user_msg = f'Sentence: "{demo["sentence"]}"\nEntity A: {demo["em1"]}\nEntity B: {demo["em2"]}'
             messages.append({"role": "user", "content": user_msg})
             messages.append({"role": "assistant", "content": demo["label"]})
-        test_msg = f'Sentence: "{sentence}"\nEntity 1 (A): {em1}\nEntity 2 (B): {em2}'
+        test_msg = f'Sentence: "{sentence}"\nEntity A: {em1}\nEntity B: {em2}'
         messages.append({"role": "user", "content": test_msg})
         return messages
 
