@@ -4,6 +4,7 @@ Demo selection logic for Task 3 ICL.
 - Or run standalone: python demo.py <lang> --query "sentence" --em1 "X" --em2 "Y"
 """
 
+from difflib import get_close_matches,SequenceMatcher
 import os
 import json
 import random
@@ -151,6 +152,55 @@ Example:A="China", B="Beijing" → "A's capital is location B" (more specific th
 def load_label_map(path):
     with open(path) as f:
         return json.load(f)
+def enforce_label(raw_output):
+    """Map raw model output -> simplified label -> ontology path."""
+    text = raw_output.strip().split("\n")[0].strip()
+
+    if text in SIMPLE_TO_LABEL:
+        return SIMPLE_TO_LABEL[text]
+    if text == "none":
+        return "NA"
+
+    lower_map = {k.lower(): k for k in SIMPLE_TO_LABEL}
+    text_lower = text.lower().strip("\"'.,;:!? ")
+    if text_lower in lower_map:
+        return SIMPLE_TO_LABEL[lower_map[text_lower]]
+    if text_lower == "none":
+        return "NA"
+
+    def get_core(s):
+        s = s.lower()
+        if s.startswith("a "):
+            s = s[2:]
+        if s.endswith(" b"):
+            s = s[:-2]
+        return s.strip()
+
+    text_core = get_core(text_lower)
+    best_score, best_label = 0, None
+    for simple_label in SIMPLE_LABELS:
+        if simple_label == "none":
+            continue
+        label_core = get_core(simple_label)
+        score = SequenceMatcher(None, text_core, label_core).ratio()
+        if score > best_score:
+            best_score = score
+            best_label = simple_label
+
+    if best_score > 0.6 and best_label:
+        return SIMPLE_TO_LABEL[best_label]
+
+    all_ontology = list(LABEL_TO_SIMPLE.keys())
+    path_lower_map = {l.lower(): l for l in all_ontology}
+    if text_lower in path_lower_map:
+        return path_lower_map[text_lower]
+
+    path_matches = get_close_matches(text_lower, list(path_lower_map.keys()), n=1, cutoff=0.6)
+    if path_matches:
+        return path_lower_map[path_matches[0]]
+
+    return "NA"
+
 
 # ─── Data Loading ───
 def load_jsonl(path):
