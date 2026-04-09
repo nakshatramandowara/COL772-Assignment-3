@@ -1,7 +1,8 @@
 import sys
 import json
 import re
-from sklearn.metrics import f1_score
+from collections import defaultdict
+from sklearn.metrics import f1_score, classification_report
 
 def normalize_entities(data):
     if "entities" in data:
@@ -17,9 +18,12 @@ def normalize_entities(data):
         ]
     return []
 
-def evaluate_files(pred_file, ref_file, n_print=15):
+def evaluate_files(pred_file, ref_file, n_print=8, n_worst_examples=10, target_classes=None):
     all_true = []
     all_pred = []
+    # Track full context for each (true, pred) pair so we can show
+    # examples for the worst-performing classes later.
+    all_records = []  # each: {em1, em2, true, pred, sent, line}
     printed = 0
 
     try:
@@ -67,7 +71,7 @@ def evaluate_files(pred_file, ref_file, n_print=15):
                 # Print header for this sentence if we're still in print range
                 if printed < n_print and true_rels:
                     print(f"\n{'='*80}")
-                    print(f"Line {line_idx} | Sentence: {sent_text[:120]}{'...' if len(sent_text) > 120 else ''}")
+                    print(f"Line {line_idx} | Sentence: {sent_text}")
                     print(f"{'='*80}")
                     print(f"  {'EM1':<25} {'EM2':<25} {'TRUE LABEL':<40} {'PRED LABEL':<40} MATCH?")
                     print(f"  {'-'*25} {'-'*25} {'-'*40} {'-'*40} ------")
@@ -76,15 +80,24 @@ def evaluate_files(pred_file, ref_file, n_print=15):
                     em1 = t.get('em1', '')
                     em2 = t.get('em2', '')
                     true_rel = t.get('relation', '')
-                    
+
                     all_true.append(true_rel)
-                    
+
                     if (em1, em2) in pred_dict:
                         pred_rel = pred_dict[(em1, em2)]
                         all_pred.append(pred_rel)
                     else:
                         pred_rel = "None"
                         all_pred.append("None")
+
+                    all_records.append({
+                        "em1": em1,
+                        "em2": em2,
+                        "true": true_rel,
+                        "pred": pred_rel,
+                        "sent": sent_text,
+                        "line": line_idx,
+                    })
 
                     if printed < n_print:
                         match_str = "✓" if pred_rel == true_rel else "✗"
@@ -116,13 +129,141 @@ def evaluate_files(pred_file, ref_file, n_print=15):
     print(f"Macro F1: {macro_f1:.4f}")
     print(f"Micro F1: {micro_f1:.4f}")
 
-if __name__ == "__main__":
-    if len(sys.argv) not in (3, 4):
-        print("Usage: python eval.py <predictions_jsonl> <reference_jsonl> [n_print]")
-        sys.exit(1)
+    # --- 5. Classification Report ---
+    # Include "None" in the report so we can see how often the model
+    # simply fails to predict a relation for a given entity pair.
+    report_labels = sorted(set(all_true + all_pred))
+    print(f"\n{'='*80}")
+    print("Classification Report (per class):")
+    print(f"{'='*80}")
+    print(classification_report(
+        all_true,
+        all_pred,
+        labels=report_labels,
+        digits=4,
+        zero_division=0,
+    ))
 
-    predictions_path = sys.argv[1]
-    reference_path = sys.argv[2]
-    n_print = int(sys.argv[3]) if len(sys.argv) == 4 else 15
-    
-    evaluate_files(predictions_path, reference_path, n_print)
+    # --- 6. Per-class analysis for user-specified classes ---
+    report_dict = classification_report(
+        all_true,
+        all_pred,
+        labels=report_labels,
+        output_dict=True,
+        zero_division=0,
+    )
+
+    if not target_classes:
+        print("\nNo target classes specified; skipping per-class analysis.")
+        return
+
+    selected = []
+    for cls in target_classes:
+        if cls not in report_dict:
+            print(f"\nWarning: class '{cls}' not found in data. Skipping.")
+            continue
+        stats = report_dict[cls]
+        selected.append((
+            cls,
+            stats["f1-score"],
+            stats["precision"],
+            stats["recall"],
+            stats["support"],
+        ))
+
+    if not selected:
+        print("\nNo valid target classes to analyze.")
+        return
+
+    print(f"\n{'='*80}")
+    print("Selected classes:")
+    print(f"{'='*80}")
+    for cls, f1, p, r, sup in selected:
+        print(f"  {cls:<40} f1={f1:.4f}  precision={p:.4f}  recall={r:.4f}  support={int(sup)}")
+
+    # Group records by true and by predicted class so we can see both
+    # false negatives (truth was cls, model said something else) and
+    # false positives (model said cls, truth was something else).
+    records_by_true = defaultdict(list)
+    records_by_pred = defaultdict(list)
+    for rec in all_records:
+        records_by_true[rec["true"]].append(rec)
+        records_by_pred[rec["pred"]].append(rec)
+
+    for cls, f1, p, r, sup in selected:
+        print(f"\n{'#'*80}")
+        print(f"# Class: {cls}   (f1={f1:.4f}, support={int(sup)})")
+        print(f"{'#'*80}")
+
+        # ---- View 1: truth == cls ----
+        true_recs = records_by_true.get(cls, [])
+
+        confusion_fn = defaultdict(int)
+        for rec in true_recs:
+            confusion_fn[rec["pred"]] += 1
+        print("\nConfusion (true=%s -> pred):" % cls)
+        for pred_label, count in sorted(confusion_fn.items(), key=lambda x: -x[1]):
+            marker = "  (correct)" if pred_label == cls else ""
+            print(f"  {pred_label:<40} {count}{marker}")
+
+        mistakes = [rec for rec in true_recs if rec["pred"] != cls]
+        correct = [rec for rec in true_recs if rec["pred"] == cls]
+        fn_examples = (mistakes + correct)[:n_worst_examples]
+
+        print(f"\nExamples where true={cls} (showing up to {n_worst_examples}, mistakes first):")
+        for i, rec in enumerate(fn_examples, 1):
+            status = "WRONG" if rec["pred"] != cls else "OK"
+            print(f"\n  [{i}] line {rec['line']}  [{status}]")
+            print(f"      sent : {rec['sent']}")
+            print(f"      em1  : {rec['em1']}")
+            print(f"      em2  : {rec['em2']}")
+            print(f"      true : {rec['true']}")
+            print(f"      pred : {rec['pred']}")
+
+        # ---- View 2: pred == cls ----
+        pred_recs = records_by_pred.get(cls, [])
+
+        confusion_fp = defaultdict(int)
+        for rec in pred_recs:
+            confusion_fp[rec["true"]] += 1
+        print("\nConfusion (pred=%s <- true):" % cls)
+        for true_label, count in sorted(confusion_fp.items(), key=lambda x: -x[1]):
+            marker = "  (correct)" if true_label == cls else ""
+            print(f"  {true_label:<40} {count}{marker}")
+
+        false_positives = [rec for rec in pred_recs if rec["true"] != cls]
+        fp_examples = false_positives[:n_worst_examples]
+
+        print(f"\nFalse positives (pred={cls}, true!={cls}); showing up to {n_worst_examples}:")
+        for i, rec in enumerate(fp_examples, 1):
+            print(f"\n  [{i}] line {rec['line']}")
+            print(f"      sent : {rec['sent']}")
+            print(f"      em1  : {rec['em1']}")
+            print(f"      em2  : {rec['em2']}")
+            print(f"      true : {rec['true']}")
+            print(f"      pred : {rec['pred']}")
+
+if __name__ == "__main__":
+    import argparse
+
+    parser = argparse.ArgumentParser(
+        description="Evaluate relation-extraction predictions against a reference file."
+    )
+    parser.add_argument("predictions", help="Path to predictions JSONL file")
+    parser.add_argument("reference", help="Path to reference JSONL file")
+    parser.add_argument("--n-print", type=int, default=15,
+                        help="Number of sentences to print in detail (default: 15)")
+    parser.add_argument("--n-worst-examples", type=int, default=10,
+                        help="Number of examples to show per selected class (default: 10)")
+    parser.add_argument("--class", dest="classes", action="append", default=None,
+                        help="Full label of a class to analyze. Repeat for multiple classes.")
+
+    args = parser.parse_args()
+
+    evaluate_files(
+        args.predictions,
+        args.reference,
+        args.n_print,
+        args.n_worst_examples,
+        target_classes=args.classes,
+    )
