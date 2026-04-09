@@ -5,15 +5,6 @@ Demo selection and prompt logic imported from demo.py.
 """
 
 import os
-# os.environ["VLLM_ATTENTION_BACKEND"] = "TORCH_SDPA"
-import sys
-# sys.modules["flashinfer"] = None
-# sys.modules["flashinfer.decode"] = None
-# sys.modules["flashinfer.prefill"] = None
-# sys.modules["flashinfer.jit"] = None
-# sys.modules["flashinfer.jit.core"] = None
-# sys.modules["flashinfer.jit.cpp_ext"] = None
-
 import json
 import argparse
 import gc

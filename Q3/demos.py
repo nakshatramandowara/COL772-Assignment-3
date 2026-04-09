@@ -64,14 +64,14 @@ GOLDEN_EN_DEMOS = [
         "label": "A's capital is location B",
     },
     {
-        "sentence": "Before the presidency, Barack Obama spent years as a community organizer in Chicago.",
-        "em1": "Barack Obama", "em2": "Chicago",
-        "label": "A lived in location B",
-    },
+    "sentence": "It was also fictionalized in one of the longest novels ever written, ''Sironia, Texas'' by Madison Cooper, a 1,731-page epic published in two volumes in 1953.",
+    "em1": "Madison Cooper", "em2": "Texas",
+    "label": "A lived in location B",
+},
     {
         "sentence": "The retrospective features the early sketches of Diego Rivera, the legendary artist who returned to Mexico after studying in Europe.",
         "em1": "Diego Rivera", "em2": "Mexico",
-        "label": "A has nationality B",
+        "label": "A is a citizen of country B",
     },
     {
         "sentence": "The sweeping regulations were criticized by Jamie Dimon, the chief executive of JPMorgan Chase, during an interview.",
@@ -106,7 +106,7 @@ LABEL_DESC_BLOCK = """Location relations:
 - "A is neighborhood in B" (A is a neighborhood, B is the city/area)
 
 People relations:
-- "A is a citizen of country B"(B MUST be a nation/country.)
+- "A is a citizen of country B"(B MUST be a nation/country not a city/region)
 - "A lived in location B" 
 - "A was born in location B" 
 - "A died in location B" 
@@ -250,7 +250,7 @@ def select_balanced_demos(candidates, budget):
     if len(candidates) <= budget:
         return candidates
 
-    max_per_label = max(2, budget // 5)
+    max_per_label = max(3, budget // 3)
     selected = []
     label_counts = Counter()
 
@@ -274,7 +274,7 @@ def select_balanced_demos(candidates, budget):
 # ─── Demo Engine ───
 class DemoEngine:
     def __init__(self, lang, data_dir="sft_dataset", en_data_dir="en_sft_dataset",
-                 num_demos=10, max_en_demos=4, max_pool=5000):
+                 num_demos=10, max_en_demos=4, max_pool=10000):
         self.lang = lang
         self.num_demos = num_demos
         self.max_en_demos = max_en_demos
@@ -323,14 +323,10 @@ class DemoEngine:
             self.index = faiss.IndexFlatIP(self.lang_dense.shape[1])
             self.index.add(self.lang_dense)
 
-        # Compute k values
-        if lang == "en":
-            self.k_faiss = min(num_demos, len(self.lang_demos)) if self.lang_demos else 0
-            self.k_en_golden = 0
-        else:
-            num_lang = min(num_demos, len(self.lang_demos))
-            self.k_en_golden = min(max_en_demos, num_demos - num_lang)
-            self.k_faiss = min(num_lang, len(self.lang_demos)) if self.lang_demos else 0
+
+        num_lang = min(num_demos, len(self.lang_demos))
+        self.k_en_golden = min(max_en_demos, num_demos - num_lang)
+        self.k_faiss = min(num_lang, len(self.lang_demos)) if self.lang_demos else 0
 
         self.k_faiss_fetch = min(self.k_faiss * 3, len(self.lang_demos)) if self.lang_demos else 0
 
