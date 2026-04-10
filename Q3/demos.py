@@ -18,27 +18,27 @@ random.seed(42)
 # ─── Natural language label mapping ───
 LABEL_TO_SIMPLE = {
     "/location/location/contains":                       "A contains location B",
-    "/people/person/nationality":                        "A is a citizen of country B",
-    "/location/country/capital":                         "A's capital is location B",
+    "/people/person/nationality":                        "A is a citizen of nation B",
+    "/location/country/capital":                         "B is the capital city of A",
     "/people/person/place_lived":                        "A lived in location B",
-    "/location/administrative_division/country":         "A is state/province/region of B",
-    "/location/country/administrative_divisions":        "A has subdivision B",
+    "/location/administrative_division/country":         "A is region/province/state of country B",
+    "/location/country/administrative_divisions":        "B is region/province/state of country A",
     "/business/person/company":                          "A works at company B",
-    "/location/neighborhood/neighborhood_of":            "A is neighborhood in B",
+    "/location/neighborhood/neighborhood_of":            "A is a neighborhood of B",
     "/people/person/place_of_birth":                     "A was born in location B",
     "/people/deceased_person/place_of_death":            "A died in location B",
     "/business/company/founders":                        "A was founded by person B",
     "/people/person/children":                           "A is parent of B",
     "/business/company/place_founded":                   "A was founded in location B",
-    "/business/company_shareholder/major_shareholder_of":"A invests in company B",
-    "/business/company/major_shareholders":              "A has investor B",
+    "/business/company_shareholder/major_shareholder_of":"A is investor in company B",
+    "/business/company/major_shareholders":              "B is investor in company A",
     "/sports/sports_team_location/teams":                "A hosts team B",
     "/sports/sports_team/location":                      "A plays in location B",
     "/people/person/religion":                           "A follows religion B",
     "/people/ethnicity/geographic_distribution":         "A is ethnicity found in location B",
-    "/business/company/advisors":                        "A is a company with advisor B",
+    "/business/company/advisors":                        "B is an advisor of company A",
     "/people/person/ethnicity":                          "A has ethnicity B",
-    "/people/ethnicity/people":                          "A is the ethnicity OF person B",
+    "/people/ethnicity/people":                          "B has ethnicity A",
     "/people/person/profession":                         "A's profession is B",
     "/business/company/industry":                        "A is in industry B",
 }
@@ -56,7 +56,7 @@ GOLDEN_EN_DEMOS = [
     {
         "sentence": "The agricultural subsidies were criticized across Bavaria, a conservative state in southern Germany.",
         "em1": "Bavaria", "em2": "Germany",
-        "label": "A is state/province/region of B",
+        "label": "A is region/province/state of B",
     },
     {
         "sentence": "Following tense negotiations in Tokyo, Japan's bustling capital, diplomats announced a trade agreement.",
@@ -71,7 +71,7 @@ GOLDEN_EN_DEMOS = [
     {
         "sentence": "The retrospective features the early sketches of Diego Rivera, the legendary artist who returned to Mexico after studying in Europe.",
         "em1": "Diego Rivera", "em2": "Mexico",
-        "label": "A is a citizen of country B",
+        "label": "A is a citizen of nation B",
     },
     {
         "sentence": "The sweeping regulations were criticized by Jamie Dimon, the chief executive of JPMorgan Chase, during an interview.",
@@ -102,11 +102,11 @@ LABEL_DESC_BLOCK = """Location relations:
 - "A contains location B" 
 - "A's capital is location B"
 - "A has subdivision B" (A is a country, B is a state/province/region in A)
-- "A is state/province/region of B"
-- "A is neighborhood in B" (A is a neighborhood, B is the city/area)
+- "A is region/province/state of B"
+- "A is a neighborhood of B" (A is a neighborhood, B is the city/area)
 
 People relations:
-- "A is a citizen of country B"(B MUST be a nation/country not a city/region)
+- "A is a citizen of nation B"(B MUST be a nation/country not a city/region)
 - "A lived in location B" 
 - "A was born in location B" 
 - "A died in location B" 
@@ -131,12 +131,9 @@ Ethnicity relations:
 - "A has ethnicity B" (A is a person, B is an ethnicity)
 - "A is the ethnicity OF person B" (A is an ethnicity, B is a person)
 - "A is ethnicity found in location B" (A is an ethnicity, B is a region)
-
-No relation:
-- "none" (no meaningful relation between A and B)"""
-
+"""
 SYSTEM_PROMPT = f"""You are a highly precise relation extraction system.
-Given a sentence with two entities, output the relation from Entity 1 (A) to Entity 2 (B).
+Given a sentence with two entities, output the relation from Entity A to Entity B.
 
 IMPORTANT: The relation is DIRECTIONAL — always from A to B. Pay close attention to which entity is A and which is B.
 Example: If A="USA", B="Texas" → "A contains location B"
@@ -306,7 +303,7 @@ class DemoEngine:
             key_counts[ demo["em1"], demo["em2"]] += 1
         self.lang_demos = [
             d for d in self.lang_demos
-            if key_counts[(d["em1"], d["em2"])] == 1
+            if key_counts[(d["em1"], d["em2"])] == 1#remove repeated entity pairs
         ]
 
         # Compute k values

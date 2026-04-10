@@ -1,5 +1,22 @@
 from datasets import load_dataset
-ds_or = load_dataset ( "wikimedia/wikipedia" , "20231101.or" )
-ds_hi = load_dataset ( "wikimedia/wikipedia" , "20231101.hi" )
-ds_kn = load_dataset ( "wikimedia/wikipedia" , "20231101.kn" )
-ds_tulu = load_dataset ( "wikimedia/wikipedia" , "20231101.tcy" )
+import os
+
+# List of languages you requested
+langs = {
+    "or": "20231101.or", 
+    # "hi": "20231101.hi", 
+    "kn": "20231101.kn", 
+    "tulu": "20231101.tcy"
+}
+
+for lang_code, config in langs.items():
+    print(f"Downloading {lang_code}...")
+    
+    # Load the dataset
+    ds = load_dataset("wikimedia/wikipedia", config, split='train')
+    
+    # Save it to a local folder as a JSON file
+    filename = f"wikipedia_{lang_code}.jsonl"
+    ds.to_json(filename)
+    
+    print(f"Saved {lang_code} to {os.path.abspath(filename)}")

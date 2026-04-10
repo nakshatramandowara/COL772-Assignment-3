@@ -3,7 +3,7 @@ from peft import PeftModel
 import torch
 import json
 import argparse
-import unicodedata
+from train import add_entity_markers, SHORT_TO_LABEL
 
 # ─── Args ───
 parser = argparse.ArgumentParser()
@@ -21,13 +21,17 @@ tokenizer = AutoTokenizer.from_pretrained(f"{args.output_dir}/tokenizer")
 tokenizer.pad_token = tokenizer.eos_token
 tokenizer.padding_side = "left"
 
+# In infer.py, replace the model loading with:
 base = AutoModelForCausalLM.from_pretrained(model_name, torch_dtype=torch.float16)
-model = PeftModel.from_pretrained(base, f"{args.output_dir}/re_adapter")
+# Replay CLM adapter and merge
+from peft import PeftModel
+model = PeftModel.from_pretrained(base, f"{args.output_dir}/clm_adapter")
+model = model.merge_and_unload()
+# Load RE adapter on top
+model = PeftModel.from_pretrained(model, f"{args.output_dir}/re_adapter")
 model = model.to(device).eval()
 
-# ─── Label maps ───
-SHORT_TO_LABEL = json.load(open(f"{args.output_dir}/short_to_label.json"))
-VALID_LABELS = list(SHORT_TO_LABEL.keys()) + ["NA"]
+VALID_LABELS = list(SHORT_TO_LABEL.keys()) 
 
 LANG_LABEL_MAP = {}
 if args.lang != "en":
@@ -58,31 +62,6 @@ class LabelTrie:
         return allowed if allowed else [self.eos]
 
 trie = LabelTrie(VALID_LABELS, tokenizer)
-
-
-# ─── Entity markers ───
-def strip_accents(s):
-    return "".join(c for c in unicodedata.normalize("NFKD", s) if not unicodedata.combining(c))
-
-def add_entity_markers(data_point, index):
-    text = data_point["sentText"]
-    e1 = data_point["relationMentions"][index]["em1Text"]
-    e2 = data_point["relationMentions"][index]["em2Text"]
-    if e1 not in text or e2 not in text:
-        text, e1, e2 = strip_accents(text), strip_accents(e1), strip_accents(e2)
-    placeholder = "§§ENT*ITY§§"
-    if e1 in e2:
-        text = text.replace(e2, placeholder, 1)
-        text = text.replace(e1, f"[EM1]{e1}[/EM1]", 1)
-        text = text.replace(placeholder, f"[EM2]{e2}[/EM2]")
-    elif e2 in e1:
-        text = text.replace(e1, placeholder, 1)
-        text = text.replace(e2, f"[EM2]{e2}[/EM2]", 1)
-        text = text.replace(placeholder, f"[EM1]{e1}[/EM1]")
-    else:
-        text = text.replace(e1, f"[EM1]{e1}[/EM1]", 1)
-        text = text.replace(e2, f"[EM2]{e2}[/EM2]", 1)
-    return text + "<end_of_text>"
 
 
 def short_to_output_label(short_label):
