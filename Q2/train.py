@@ -209,7 +209,7 @@ for lang in ["or", "tcy"]:
     ds = load_dataset("wikimedia/wikipedia", f"20231101.{lang}", split="train")
     if(len(ds)>5000):
         print(f"  Original {lang} dataset size: {len(ds)} articles")
-        ds=ds[:5000]
+        ds = ds.select(range(5000))
     all_ids = []
     for article in ds:
         if len(article["text"]) > 100:
