@@ -19,7 +19,7 @@ model_name = "Qwen/Qwen2.5-1.5B"
 group_spec = [("en", 15), ("hi", 2), ("kn", 2), ("or", 1), ("tcy", 1)]
 parser = argparse.ArgumentParser()
 # CLM phase
-parser.add_argument("--clm_batch_size", type=int, default=8)
+parser.add_argument("--clm_batch_size", type=int, default=4)
 parser.add_argument("--clm_epochs", type=int, default=1)
 parser.add_argument("--clm_lr", type=float, default=1e-4)
 parser.add_argument("--clm_max_length", type=int, default=512)
@@ -39,12 +39,13 @@ parser.add_argument("--or_max_length", type=int, default=512)
 parser.add_argument("--tcy_max_length", type=int, default=512)
 # Shared
 parser.add_argument("--lora_layers", type=int, default=16)
-parser.add_argument("--accumulation_steps", type=int, default=2)
+parser.add_argument("--clm_accumulation_steps", type=int, default=4)
+parser.add_argument("--re_accumulation_steps", type=int, default=2)
 parser.add_argument("--output_path", type=str, default="output_q2")
 parser.add_argument("--run_name", type=str, default="task2")
 args = parser.parse_args()
 
-accelerator = Accelerator(mixed_precision="fp16", gradient_accumulation_steps=args.accumulation_steps)
+accelerator = Accelerator(mixed_precision="fp16", gradient_accumulation_steps=args.clm_accumulation_steps)
 
 LABEL_TO_SHORT = {
     "/location/location/contains":                        "A_contains_B",
@@ -264,7 +265,7 @@ if accelerator.is_main_process:
     model.print_trainable_parameters()
 
 clm_optimizer = AdamW(model.parameters(), lr=args.clm_lr, weight_decay=0.01)
-clm_steps = len(wiki_loader) * args.clm_epochs // args.accumulation_steps
+clm_steps = len(wiki_loader) * args.clm_epochs // args.clm_accumulation_steps
 clm_scheduler = CosineAnnealingLR(clm_optimizer, T_max=clm_steps, eta_min=1e-6)
 
 model, clm_optimizer, wiki_loader, clm_scheduler = accelerator.prepare(
@@ -302,6 +303,7 @@ del wiki_loader, wiki_dataset, texts, clm_optimizer, clm_scheduler
 torch.cuda.empty_cache()
 
 model = accelerator.unwrap_model(model)
+accelerator.gradient_accumulation_steps = args.re_accumulation_steps
 
 # ─── Load RE data ───
 accelerator.print("Loading RE data...")
@@ -357,7 +359,7 @@ re_optimizer = AdamW(model.parameters(), lr=args.re_lr, weight_decay=0.01)
 
 indic_per_group = sum(c for l, c in group_spec if l != "en")
 batches_per_epoch = len(en_loader) + (len(en_loader) // 15) * indic_per_group
-total_re_steps = batches_per_epoch * args.re_epochs // args.accumulation_steps
+total_re_steps = batches_per_epoch * args.re_epochs // args.re_accumulation_steps
 re_scheduler = CosineAnnealingLR(re_optimizer, T_max=total_re_steps, eta_min=1e-6)
 
 # ─── Prepare with accelerator ───
