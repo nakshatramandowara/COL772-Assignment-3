@@ -17,7 +17,7 @@ model_name = "Qwen/Qwen2.5-1.5B"
 group_spec = [("en", 15), ("hi", 2), ("kn", 2), ("or", 1), ("tcy", 1)]
 
 parser = argparse.ArgumentParser()
-parser.add_argument("--clm_batch_size", type=int, default=4)
+parser.add_argument("--clm_batch_size", type=int, default=5)
 parser.add_argument("--clm_epochs", type=int, default=1)
 parser.add_argument("--clm_lr", type=float, default=2e-4)
 parser.add_argument("--clm_max_length", type=int, default=300)
