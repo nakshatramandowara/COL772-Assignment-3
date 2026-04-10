@@ -17,10 +17,10 @@ model_name = "Qwen/Qwen2.5-1.5B"
 group_spec = [("en", 15), ("hi", 2), ("kn", 2), ("or", 1), ("tcy", 1)]
 
 parser = argparse.ArgumentParser()
-parser.add_argument("--clm_batch_size", type=int, default=8)
+parser.add_argument("--clm_batch_size", type=int, default=4)
 parser.add_argument("--clm_epochs", type=int, default=1)
 parser.add_argument("--clm_lr", type=float, default=2e-4)
-parser.add_argument("--clm_max_length", type=int, default=256)
+parser.add_argument("--clm_max_length", type=int, default=512)
 parser.add_argument("--clm_lora_layers", type=int, default=28)
 parser.add_argument("--clm_accumulation_steps", type=int, default=2)
 parser.add_argument("--re_epochs", type=int, default=3)
@@ -36,8 +36,8 @@ LANG_CONFIG = {
     "en":  {"bs": 20, "ml": 192, "train": "en_sft_dataset/train.jsonl", "val": "en_sft_dataset/valid.jsonl", "map": None, "val_ratio": None},
     "hi":  {"bs": 10, "ml": 448, "train": "sft_dataset/hi_train.jsonl",  "map": "sft_dataset/hi_map.json",  "val_ratio": 0.2},
     "kn":  {"bs": 8,  "ml": 512, "train": "sft_dataset/kn_train.jsonl",  "map": "sft_dataset/kn_map.json",  "val_ratio": 0.2},
-    "or":  {"bs": 8,  "ml": 512, "train": "sft_dataset/or_train.jsonl",  "map": "sft_dataset/or_map.json",  "val_ratio": 0.4},
-    "tcy": {"bs": 8,  "ml": 512, "train": "sft_dataset/tcy_train.jsonl", "map": "sft_dataset/tcy_map.json", "val_ratio": 0.4},
+    "or":  {"bs": 8,  "ml": 512, "train": "sft_dataset/or_train.jsonl",  "map": "sft_dataset/or_map.json",  "val_ratio": 0.2},
+    "tcy": {"bs": 8,  "ml": 512, "train": "sft_dataset/tcy_train.jsonl", "map": "sft_dataset/tcy_map.json", "val_ratio": 0.2},
 }
 
 LABEL_TO_SHORT = {
@@ -207,6 +207,9 @@ tokenizer.padding_side = "right"
 lang_chunks = {}
 for lang in ["or", "tcy"]:
     ds = load_dataset("wikimedia/wikipedia", f"20231101.{lang}", split="train")
+    if(len(ds)>5000):
+        print(f"  Original {lang} dataset size: {len(ds)} articles")
+        ds=ds[:5000]
     all_ids = []
     for article in ds:
         if len(article["text"]) > 100:
@@ -214,11 +217,6 @@ for lang in ["or", "tcy"]:
     lang_chunks[lang] = [all_ids[i:i + args.clm_max_length]
                          for i in range(0, len(all_ids) - args.clm_max_length + 1, args.clm_max_length)]
     accelerator.print(f"  {lang}: {len(lang_chunks[lang])} chunks")
-
-if lang_chunks["tcy"] and lang_chunks["or"]:
-    upsample = max(1, int(len(lang_chunks["or"]) / (2.5 * len(lang_chunks["tcy"]))))
-    lang_chunks["tcy"] = lang_chunks["tcy"] * upsample
-    accelerator.print(f"  After {upsample}x Tulu upsample: or={len(lang_chunks['or'])}, tcy={len(lang_chunks['tcy'])}")
 
 wiki_dataset = PreChunkedDataset(lang_chunks["or"] + lang_chunks["tcy"])
 accelerator.print(f"  Total chunks: {len(wiki_dataset)}")
