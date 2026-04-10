@@ -299,6 +299,7 @@ accelerator.print(f"\n{'='*50}")
 accelerator.print(f"PHASE 2: RE Generation Fine-tuning")
 accelerator.print(f"{'='*50}")
 
+accelerator.wait_for_everyone()
 del wiki_loader, wiki_dataset, texts, clm_optimizer, clm_scheduler
 torch.cuda.empty_cache()
 
@@ -418,21 +419,24 @@ for epoch in range(args.re_epochs):
                 out = model(**batch)
             vloss += out.loss.item()
             count += 1
-        val_losses[name] = vloss / max(count, 1)
+        vloss_t = accelerator.gather(torch.tensor([vloss], device=accelerator.device)).sum().item()
+        count_t = accelerator.gather(torch.tensor([count], device=accelerator.device)).sum().item()
+        val_losses[name] = vloss_t / max(count_t, 1)
     accelerator.print(f"  Val losses: {' | '.join(f'{k}={v:.4f}' for k, v in val_losses.items())}")
 
     combined = sum(val_losses.values()) / len(val_losses)
-    if combined < best_val_loss and accelerator.is_main_process:
+    if combined < best_val_loss:
         best_val_loss = combined
-        unwrapped = accelerator.unwrap_model(model)
-        os.makedirs(args.output_path, exist_ok=True)
-        unwrapped.save_pretrained(os.path.join(args.output_path, "re_adapter"))
-        tokenizer.save_pretrained(os.path.join(args.output_path, "tokenizer"))
-        # Save label maps for inference
-        json.dump(LABEL_TO_SHORT, open(os.path.join(args.output_path, "label_to_short.json"), "w"))
-        json.dump(SHORT_TO_LABEL, open(os.path.join(args.output_path, "short_to_label.json"), "w"))
+        if accelerator.is_main_process:
+            unwrapped = accelerator.unwrap_model(model)
+            os.makedirs(args.output_path, exist_ok=True)
+            unwrapped.save_pretrained(os.path.join(args.output_path, "re_adapter"))
+            tokenizer.save_pretrained(os.path.join(args.output_path, "tokenizer"))
+            json.dump(LABEL_TO_SHORT, open(os.path.join(args.output_path, "label_to_short.json"), "w"))
+            json.dump(SHORT_TO_LABEL, open(os.path.join(args.output_path, "short_to_label.json"), "w"))
         accelerator.print(f"  Saved best checkpoint (combined val loss={combined:.4f})")
     else:
         accelerator.print(f"  No improvement (best={best_val_loss:.4f})")
+    accelerator.wait_for_everyone()
 
 accelerator.print(f"\n[{args.run_name}] Done — Best combined val loss: {best_val_loss:.4f}")
