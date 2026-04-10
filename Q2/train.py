@@ -230,7 +230,7 @@ clm_lora_config = LoraConfig(
     target_modules=build_lora_targets(28, 28 - args.clm_lora_layers, include_mlp=True),
 )
 model = get_peft_model(model, clm_lora_config)
-# model.gradient_checkpointing_enable()
+model.gradient_checkpointing_enable()
 if accelerator.is_main_process:
     model.print_trainable_parameters()
 
