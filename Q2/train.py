@@ -25,7 +25,7 @@ parser.add_argument("--clm_lora_layers", type=int, default=28)
 parser.add_argument("--clm_accumulation_steps", type=int, default=2)
 parser.add_argument("--re_epochs", type=int, default=3)
 parser.add_argument("--re_lr", type=float, default=1e-4)
-parser.add_argument("--re_lora_layers", type=int, default=16)
+parser.add_argument("--re_lora_layers", type=int, default=14)
 parser.add_argument("--re_accumulation_steps", type=int, default=1)
 parser.add_argument("--output_path", type=str, default="output_q2")
 parser.add_argument("--run_name", type=str, default="task2")
@@ -209,7 +209,7 @@ for lang in ["or", "tcy"]:
     ds = load_dataset("wikimedia/wikipedia", f"20231101.{lang}", split="train")
     if(len(ds)>5000):
         print(f"  Original {lang} dataset size: {len(ds)} articles")
-        ds = ds.select(range(5000))
+        ds = ds.select(range(3000))
     all_ids = []
     for article in ds:
         if len(article["text"]) > 100:
@@ -223,14 +223,14 @@ accelerator.print(f"  Total chunks: {len(wiki_dataset)}")
 del lang_chunks
 
 wiki_loader = DataLoader(wiki_dataset, batch_size=args.clm_batch_size, shuffle=True, num_workers=2, pin_memory=True)
-model = AutoModelForCausalLM.from_pretrained(model_name, torch_dtype=torch.float16)
+model = AutoModelForCausalLM.from_pretrained(model_name, torch_dtype=torch.float16,attention_implementation="sdpa").to(accelerator.device)
 
 clm_lora_config = LoraConfig(
     r=8, lora_alpha=16, bias="none", task_type="CAUSAL_LM", lora_dropout=0.05,
     target_modules=build_lora_targets(28, 28 - args.clm_lora_layers, include_mlp=True),
 )
 model = get_peft_model(model, clm_lora_config)
-model.gradient_checkpointing_enable()
+# model.gradient_checkpointing_enable()
 if accelerator.is_main_process:
     model.print_trainable_parameters()
 
