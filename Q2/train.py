@@ -223,7 +223,7 @@ accelerator.print(f"  Total chunks: {len(wiki_dataset)}")
 del lang_chunks
 
 wiki_loader = DataLoader(wiki_dataset, batch_size=args.clm_batch_size, shuffle=True, num_workers=2, pin_memory=True)
-model = AutoModelForCausalLM.from_pretrained(model_name, torch_dtype=torch.float16,attention_implementation="sdpa").to(accelerator.device)
+model = AutoModelForCausalLM.from_pretrained(model_name, torch_dtype=torch.float16,attn_implementation="sdpa").to(accelerator.device)
 
 clm_lora_config = LoraConfig(
     r=8, lora_alpha=16, bias="none", task_type="CAUSAL_LM", lora_dropout=0.05,
