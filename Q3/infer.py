@@ -5,7 +5,6 @@ Grounded output format: A="X" B="Y" → LABEL, parsed by enforce_label.
 """
 
 import os
-os.environ["VLLM_ATTENTION_BACKEND"] = "TORCH_SDPA"
 os.environ["CUDA_VISIBLE_DEVICES"] = os.environ.get("CUDA_VISIBLE_DEVICES", "0,1")
 import sys
 sys.modules["flashinfer"] = None
