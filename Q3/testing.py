@@ -36,35 +36,22 @@ TEST_EXAMPLES = [
 # ─── Build prompt ───
 if __name__ == '__main__':
     engine = DemoEngine(lang="en", data_dir="sft_dataset", num_demos=10, golden_demos=2)
-    for TEST_EXAMPLE in TEST_EXAMPLES:
-        messages = engine.build_prompt(TEST_EXAMPLE["sentence"], TEST_EXAMPLE["em1"], TEST_EXAMPLE["em2"])
+    
+    all_messages = []
+    for ex in TEST_EXAMPLES:
+        messages = engine.build_prompt(ex["sentence"], ex["em1"], ex["em2"])
+        all_messages.append(messages)
+    
+    engine.free_index()
+    del engine
+    gc.collect()
 
-        print("=" * 80)
-        print("FULL PROMPT")
-        print("=" * 80)
-        for msg in messages:
-            print(f"\n[{msg['role']}]")
-            print(msg["content"])
+    # Single model load, batched inference
+    raw_outputs = run_vllm(all_messages, "meta-llama/Meta-Llama-3.1-8B-Instruct", tensor_parallel=2)
 
-        print("\n" + "=" * 80)
-        print(f"EXPECTED: {TEST_EXAMPLE['label']}")
-        print("=" * 80)
-
-        engine.free_index()
-        del engine
-        gc.collect()
-
-
-        # ─── Inference ───
-        raw_outputs = run_vllm([messages], "meta-llama/Meta-Llama-3.1-8B-Instruct", tensor_parallel=2)
-        raw = raw_outputs[0]
-
+    for ex, raw in zip(TEST_EXAMPLES, raw_outputs):
         parsed = enforce_label(raw)
-        expected = TEST_EXAMPLE.get("label", "")
-
-        print("\n" + "=" * 80)
-        print(f"RAW OUTPUT: '{raw}'")
-        print(f"PARSED:     {parsed}")
-        print(f"EXPECTED:   {expected}")
-        print(f"MATCH:      {'✓' if parsed == expected else '✗'}")
-        print("=" * 80)
+        expected = ex.get("label", "")
+        print(f"SENTENCE: {ex['sentence'][:80]}...")
+        print(f"RAW: '{raw}' | PARSED: {parsed} | EXPECTED: {expected} | {'✓' if parsed == expected else '✗'}")
+        print("-" * 80)
