@@ -244,12 +244,6 @@ if os.path.exists(clm_adapter_path):
     accelerator.print("  Merged CLM adapter into base weights")
 else:
     # ... existing Phase 1 training code stays exactly as-is ...
-    accelerator = Accelerator(mixed_precision="fp16", gradient_accumulation_steps=args.clm_accumulation_steps)
-    accelerator.print(f"\n{'='*50}\nPHASE 1: CLM Pretraining on Or + Tcy Wikipedia\n{'='*50}")
-
-    tokenizer = AutoTokenizer.from_pretrained(model_name)
-    tokenizer.pad_token = tokenizer.eos_token
-    tokenizer.padding_side = "right"
 
     # Tokenize, chunk, and balance Or/Tcy
     lang_chunks = {}
