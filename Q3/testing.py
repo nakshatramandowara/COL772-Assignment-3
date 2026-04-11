@@ -41,7 +41,17 @@ if __name__ == '__main__':
     for ex in TEST_EXAMPLES:
         messages = engine.build_prompt(ex["sentence"], ex["em1"], ex["em2"])
         all_messages.append(messages)
-    
+
+        print("=" * 80)
+        print("FULL PROMPT")
+        print("=" * 80)
+        for msg in messages:
+            print(f"\n[{msg['role']}]")
+            print(msg["content"])
+        print("\n" + "=" * 80)
+        print(f"EXPECTED: {ex['label']}")
+        print("=" * 80)
+
     engine.free_index()
     del engine
     gc.collect()
@@ -52,6 +62,9 @@ if __name__ == '__main__':
     for ex, raw in zip(TEST_EXAMPLES, raw_outputs):
         parsed = enforce_label(raw)
         expected = ex.get("label", "")
-        print(f"SENTENCE: {ex['sentence'][:80]}...")
-        print(f"RAW: '{raw}' | PARSED: {parsed} | EXPECTED: {expected} | {'✓' if parsed == expected else '✗'}")
-        print("-" * 80)
+        print("\n" + "=" * 80)
+        print(f"RAW OUTPUT: '{raw}'")
+        print(f"PARSED:     {parsed}")
+        print(f"EXPECTED:   {expected}")
+        print(f"MATCH:      {'✓' if parsed == expected else '✗'}")
+        print("=" * 80)
