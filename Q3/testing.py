@@ -41,6 +41,7 @@ if __name__ == '__main__':
     engine.free_index()
     del engine
     gc.collect()
+  
 
     # ─── Inference ───
     raw_outputs = run_vllm([messages], "meta-llama/Meta-Llama-3.1-8B-Instruct", tensor_parallel=2)

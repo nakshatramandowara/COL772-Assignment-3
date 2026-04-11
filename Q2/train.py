@@ -33,7 +33,7 @@ args = parser.parse_args()
 
 # Per-language configs: (batch_size, max_length, train_path, map_path, val_ratio)
 LANG_CONFIG = {
-    "en":  {"bs": 20, "ml": 192, "train": "en_sft_dataset/train.jsonl", "val": "en_sft_dataset/valid.jsonl", "map": None, "val_ratio": None},
+    "en":  {"bs": 20, "ml": 192, "train": "sft_dataset/en_sft_dataset/train.jsonl", "val": "sft_dataset/en_sft_dataset/valid.jsonl", "map": None, "val_ratio": None},
     "hi":  {"bs": 10, "ml": 448, "train": "sft_dataset/hi_train.jsonl",  "map": "sft_dataset/hi_map.json",  "val_ratio": 0.2},
     "kn":  {"bs": 8,  "ml": 512, "train": "sft_dataset/kn_train.jsonl",  "map": "sft_dataset/kn_map.json",  "val_ratio": 0.2},
     "or":  {"bs": 8,  "ml": 512, "train": "sft_dataset/or_train.jsonl",  "map": "sft_dataset/or_map.json",  "val_ratio": 0.2},
