@@ -4,8 +4,7 @@ Uses Llama-3.1-8B-Instruct via vLLM.
 Grounded output format: A="X" B="Y" → LABEL, parsed by enforce_label.
 """
 
-import os
-os.environ["CUDA_VISIBLE_DEVICES"] = os.environ.get("CUDA_VISIBLE_DEVICES", "0,1")
+
 import sys
 sys.modules["flashinfer"] = None
 sys.modules["flashinfer.decode"] = None
