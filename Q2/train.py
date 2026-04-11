@@ -234,7 +234,7 @@ clm_adapter_path = os.path.join(args.output_path, "clm_adapter")
 tokenizer = AutoTokenizer.from_pretrained(model_name)
 tokenizer.pad_token = tokenizer.eos_token
 tokenizer.padding_side = "right"
-
+accelerator = Accelerator(mixed_precision="fp16", gradient_accumulation_steps=args.clm_accumulation_steps)
 if os.path.exists(clm_adapter_path):
     accelerator.print(f"\n{'='*50}\nPHASE 1: Loading existing CLM adapter from {clm_adapter_path}\n{'='*50}")
     from peft import PeftModel
