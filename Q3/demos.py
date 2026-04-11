@@ -59,12 +59,14 @@ LANG_TRAIN_FILES = {
 # ─── System Prompt ───
 LABEL_DESC = """Labels (direction is always A → B, first word = what A is):
 
+Location relations:
 PLACE_CONTAINS_PLACE — A contains location B
 COUNTRY_HAS_CAPITAL — A is a country, B is its capital
 COUNTRY_HAS_REGION — A is a country, B is a state/province in A
 REGION_IN_COUNTRY — A is a state/province, B is its country
 NEIGHBORHOOD_IN_CITY — A is a neighborhood, B is the city
 
+Person relations:
 PERSON_CITIZEN_OF — A is a person, B is their nation
 PERSON_LIVED_IN — A is a person, B is where they lived
 PERSON_BORN_IN — A is a person, B is their birthplace
@@ -75,6 +77,7 @@ PERSON_HAS_RELIGION — A is a person, B is their religion
 PERSON_HAS_ETHNICITY — A is a person, B is their ethnicity
 PERSON_WORKS_AT — A is a person, B is the company they work at
 
+Business relations:
 COMPANY_FOUNDED_BY — A is a company, B is its founder
 COMPANY_FOUNDED_IN — A is a company, B is the founding location
 COMPANY_HAS_INVESTOR — A is a company, B is an investor
@@ -87,17 +90,15 @@ TEAM_PLAYS_IN — A is a team, B is the location they play in
 
 ETHNICITY_INCLUDES_PERSON — A is an ethnicity, B is a person of that ethnicity
 ETHNICITY_IN_REGION — A is an ethnicity, B is a region where it is found
-
-NA — no relation"""
+"""
 
 SYSTEM_PROMPT = f"""You are a relation extraction system.
 Given a sentence and two entities A and B, output the directed relation from A to B.
 Restate the entities before the label as shown in the examples.
 
-Be specific: if A is a country and B is its capital, use COUNTRY_HAS_CAPITAL not PLACE_CONTAINS_PLACE.
-
 {LABEL_DESC}
-
+Be specific: if A is a country and B is its capital, use COUNTRY_HAS_CAPITAL not PLACE_CONTAINS_PLACE.
+Be careful about direction. Example: If A is Moscow and B is Russia, the label is REGION_IN_COUNTRY, not COUNTRY_HAS_REGION.
 Reply format: A="<entity>" B="<entity>" → LABEL"""
 
 
@@ -133,6 +134,26 @@ GOLDEN_EN_DEMOS = [
         "em1": "Jamie Dimon", "em2": "JPMorgan Chase",
         "label": "PERSON_WORKS_AT",
     },
+    {
+    "sentence": "Steve Jobs, who was born in San Francisco, co-founded Apple in his garage.",
+    "em1": "Steve Jobs", "em2": "San Francisco",
+    "label": "PERSON_BORN_IN",
+},
+{
+    "sentence": "The Nobel laureate Alexander Solzhenitsyn died in Moscow at the age of 89.",
+    "em1": "Alexander Solzhenitsyn", "em2": "Moscow",
+    "label": "PERSON_DIED_IN",
+},
+{
+    "sentence": "Larry Page and Sergey Brin founded Google while they were Ph.D. students at Stanford.",
+    "em1": "Google", "em2": "Larry Page",
+    "label": "COMPANY_FOUNDED_BY",
+},
+{
+    "sentence": "Williamsburg, once a quiet Brooklyn neighborhood, has become a hotspot for young professionals.",
+    "em1": "Williamsburg", "em2": "Brooklyn",
+    "label": "NEIGHBORHOOD_IN_CITY",
+},
 ]
 
 
