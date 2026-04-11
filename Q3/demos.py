@@ -102,7 +102,7 @@ Valid labels:
 Output ONLY one valid label exactly as written above.
 SPECIFICITY: When multiple relations could apply, choose the most specific one.
 Example: A="China", B="Beijing" → "A's capital is location B" (more specific than "A contains location B")
-Reply format: A="<entity>" B="<entity>" → LABEL"""
+Reply format: Output ONLY the relation label, nothing else."""
 # ─── Golden demos ───
 GOLDEN_EN_DEMOS = [
     {
@@ -243,9 +243,25 @@ def _format_query(sentence, em1, em2):
     return f'Sentence: {sentence}\nA: "{em1}" → B: "{em2}"'
 
 
+# _format_answer becomes:
 def _format_answer(simple_label, em1, em2):
-    return f'A="{em1}" B="{em2}" → {simple_label}'
+    return simple_label
 
+# enforce_label becomes:
+def enforce_label(raw_text):
+    text = raw_text.strip().strip('"').strip("'").strip()
+    # # Handle case where model still outputs A="..." B="..." → LABEL
+    # if "→" in text:
+    #     text = text.split("→")[-1].strip()
+    # elif "->" in text:
+    #     text = text.split("->")[-1].strip()
+    if text in LABEL_MAP_INV:
+        return LABEL_MAP_INV[text]
+    # Last resort: substring match
+    for label in LABEL_MAP_INV:
+        if label.lower() in text.lower():
+            return LABEL_MAP_INV[label]
+    return "NA"
 
 # ─── Demo Engine ───
 class DemoEngine:
