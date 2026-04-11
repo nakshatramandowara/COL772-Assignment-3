@@ -9,7 +9,12 @@ import json
 import random
 import numpy as np
 from sklearn.feature_extraction.text import TfidfVectorizer
+import sys
 
+# Adds the parent directory (A) to the search path
+sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from Q1.util import load_jsonl2
 # ─── Canonical Labels (A_ROLE → B_ROLE encoded in label) ───
 LABEL_MAP = {
     "/location/location/contains":                       "A contains location B",
@@ -284,7 +289,11 @@ class DemoEngine:
         if lang in LANG_TRAIN_FILES:
             lang_path = os.path.join(data_dir, LANG_TRAIN_FILES[lang])
             if os.path.exists(lang_path):
-                lang_data = load_jsonl(lang_path)
+                if lang == "en":
+                    lang_data = load_jsonl(lang_path)
+                else:
+                    lang_data = load_jsonl2(lang_path)
+
                 lmap = None
                 if lang in LANG_MAP_FILES:
                     map_path = os.path.join(data_dir, LANG_MAP_FILES[lang])

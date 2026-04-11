@@ -7,6 +7,11 @@ Grounded output format: A="X" B="Y" → LABEL, parsed by enforce_label.
 import os
 os.environ["VLLM_ATTENTION_BACKEND"] = "TORCH_SDPA"
 import sys
+
+# Adds the parent directory (A) to the search path
+sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from Q1.util import load_jsonl2
 sys.modules["flashinfer"] = None
 sys.modules["flashinfer.decode"] = None
 sys.modules["flashinfer.prefill"] = None
@@ -92,7 +97,10 @@ if __name__ == '__main__':
 
     # Load test data
     print(f"Loading test data from {args.test_file}...")
-    test_data = load_jsonl(args.test_file)[:args.max_test_samples]
+    if args.lang == "en":
+        test_data = load_jsonl(args.test_file)[:args.max_test_samples]
+    else:
+        test_data = load_jsonl2(args.test_file)
     print(f"Test sentences: {len(test_data)}")
 
     # Build prompts
