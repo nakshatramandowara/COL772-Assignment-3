@@ -13,27 +13,27 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 # ─── Canonical Labels (A_ROLE → B_ROLE encoded in label) ───
 LABEL_MAP = {
     "/location/location/contains":                       "A contains location B",
-    "/people/person/nationality":                        "A is a citizen of nation B",
+    "/people/person/nationality":                        "A is a citizen of country B",
     "/location/country/capital":                         "A's capital is location B",
     "/people/person/place_lived":                        "A lived in location B",
-    "/location/administrative_division/country":         "A is city/region/province/state of country B",
-    "/location/country/administrative_divisions":        "B is city/region/province/state of country A",
+    "/location/administrative_division/country":         "A is city/state/province of B",
+    "/location/country/administrative_divisions":        "A has subdivision B",
     "/business/person/company":                          "A works at company B",
-    "/location/neighborhood/neighborhood_of":            "A is a neighborhood of B",
+    "/location/neighborhood/neighborhood_of":            "A is a neighborhood in B",
     "/people/person/place_of_birth":                     "A was born in location B",
     "/people/deceased_person/place_of_death":            "A died in location B",
     "/business/company/founders":                        "A was founded by person B",
     "/people/person/children":                           "A is parent of B",
     "/business/company/place_founded":                   "A was founded in location B",
-    "/business/company_shareholder/major_shareholder_of":"A is investor in company B",
-    "/business/company/major_shareholders":              "B is investor in company A",
+    "/business/company_shareholder/major_shareholder_of":"A invests in company B",
+    "/business/company/major_shareholders":              "A has investor B",
     "/sports/sports_team_location/teams":                "A hosts team B",
     "/sports/sports_team/location":                      "A plays in location B",
     "/people/person/religion":                           "A follows religion B",
     "/people/ethnicity/geographic_distribution":         "A is ethnicity found in location B",
-    "/business/company/advisors":                        "B is an advisor of company A",
+    "/business/company/advisors":                        "A is a company with advisor B",
     "/people/person/ethnicity":                          "A has ethnicity B",
-    "/people/ethnicity/people":                          "B has ethnicity A",
+    "/people/ethnicity/people":                          "A is the ethnicity OF person B",
     "/people/person/profession":                         "A's profession is B",
     "/business/company/industry":                        "A is in industry B",
 }
@@ -58,9 +58,9 @@ LANG_TRAIN_FILES = {
 LABEL_DESC_BLOCK = """Location relations:
 - "A contains location B"
 - "A's capital is location B"
-- "B is city/region/province/state of country A" (A is a country, B is a city/state/province/region in A)
-- "A is city/region/province/state of country B" (A is a city/state/province/region, B is the country)
-- "A is a neighborhood of B" (A is a neighborhood, B is the city/area)
+- "A is city/state/province of country B" (A is a city/state/province/region, B is the country)
+- "A has subdivision B" (A is a country, B is a city/state/province/region in A)
+- "A is a neighborhood in B" (A is a neighborhood, B is the city/area)
 
 People relations:
 - "A is a citizen of nation B" (B MUST be a nation/country not a city/region)
@@ -75,9 +75,9 @@ Business relations:
 - "A works at company B"
 - "A was founded by person B"
 - "A was founded in location B"
-- "B is investor in company A"
+- "A has investor B" (B is a person that invests in company A)
 - "A is investor in company B"
-- "B is an advisor of company A"
+- "A is a company with advisor B"
 - "A is in industry B"
 
 Sports relations:
@@ -86,7 +86,7 @@ Sports relations:
 
 Ethnicity relations:
 - "A has ethnicity B" (A is a person, B is an ethnicity)
-- "B has ethnicity A" (A is an ethnicity, B is a person)
+- "A is the ethnicity OF person B" (A is an ethnicity, B is a person)
 - "A is ethnicity found in location B" (A is an ethnicity, B is a region)
 """
 SYSTEM_PROMPT = f"""You are a highly precise relation extraction system.
