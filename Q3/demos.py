@@ -249,7 +249,7 @@ class DemoEngine:
             en_path = os.path.join("en_sft_dataset", "train.jsonl")
         if os.path.exists(en_path):
             en_data = load_jsonl(en_path)
-            self.demos.extend(_flatten_demos(en_data))
+            self.demos.extend(_flatten_demos(en_data)[:5000])  # Cap English demos to 5k for efficiency
 
         print(f"Demo pool: {len(self.demos)} + {len(GOLDEN_EN_DEMOS)} golden (k={num_demos}, golden={golden_demos})")
 
