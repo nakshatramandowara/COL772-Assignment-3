@@ -57,7 +57,7 @@ LANG_TRAIN_FILES = {
 
 LABEL_DESC_BLOCK = """Location relations:
 - "A contains location B"
-- "A's capital is location B" (A must be a country, B is its capital city)
+- "Country A has capital B" (A must be a country, B is its capital city)
 - "A is city/state/province of country B" (A is a city/state/province/region, B must be a country)
 - "A has subdivision B" (A must be a country, B is a city/state/province/region in A)
 - "A is a neighborhood in B" (A is a neighborhood, B is the city/area)
