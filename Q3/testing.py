@@ -25,8 +25,8 @@ if __name__ == '__main__':
     print("FULL PROMPT")
     print("=" * 80)
     for msg in messages:
-    print(f"\n[{msg['role']}]")
-    print(msg["content"])
+        print(f"\n[{msg['role']}]")
+        print(msg["content"])
 
     print("\n" + "=" * 80)
     print(f"EXPECTED: {TEST_EXAMPLE['label']}")
