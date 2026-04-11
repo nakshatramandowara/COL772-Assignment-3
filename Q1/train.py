@@ -5,7 +5,7 @@ from torch.optim import AdamW
 from torch.optim.lr_scheduler import CosineAnnealingLR
 from accelerate import Accelerator
 from sklearn.metrics import f1_score, classification_report
-from util import REDataset, QwenClassifier
+from util import REDataset, QwenClassifier,load_jsonl2
 from collections import Counter
 import torch
 import argparse
@@ -86,40 +86,6 @@ new_token_ids = tokenizer.convert_tokens_to_ids(
 
 
 # ─── Load Data ───
-def load_jsonl2(path):
-    with open(path, encoding="utf-8") as f:
-        content = f.read().strip()
-    try:
-        data = json.loads(content)
-        if isinstance(data, list):
-            return data
-        return [data]
-    except json.JSONDecodeError:
-        pass
-    results = []
-    for line in content.splitlines():
-        line = line.strip()
-        if line:
-            try:
-                results.append(json.loads(line))
-            except json.JSONDecodeError:
-                pass
-    if results:
-        return results
-    decoder = json.JSONDecoder()
-    idx = 0
-    results = []
-    while idx < len(content):
-        if content[idx] in ' \t\n\r':
-            idx += 1
-            continue
-        try:
-            obj, end_idx = decoder.raw_decode(content, idx)
-            results.append(obj)
-            idx = end_idx
-        except json.JSONDecodeError:
-            idx += 1
-    return results
 
 
 def split_data(data, val_ratio=0.2, seed=42):

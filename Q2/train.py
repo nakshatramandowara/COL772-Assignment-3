@@ -9,6 +9,12 @@ import torch
 import torch.nn.functional as F
 import argparse
 import os
+import sys
+
+# Adds the parent directory (A) to the search path
+sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from Q1.util import load_jsonl2
 import time
 import json
 import random
@@ -223,79 +229,94 @@ class REGenDataset(Dataset):
 # ═══════════════════════════════════════════
 # PHASE 1: CLM pretraining on Oriya + Tulu
 # ═══════════════════════════════════════════
-accelerator = Accelerator(mixed_precision="fp16", gradient_accumulation_steps=args.clm_accumulation_steps)
-accelerator.print(f"\n{'='*50}\nPHASE 1: CLM Pretraining on Or + Tcy Wikipedia\n{'='*50}")
 
+clm_adapter_path = os.path.join(args.output_path, "clm_adapter")
 tokenizer = AutoTokenizer.from_pretrained(model_name)
 tokenizer.pad_token = tokenizer.eos_token
 tokenizer.padding_side = "right"
 
-# Tokenize, chunk, and balance Or/Tcy
-lang_chunks = {}
-for lang in ["or", "tcy"]:
-    ds = load_dataset("wikimedia/wikipedia", f"20231101.{lang}", split="train")
-    if(len(ds)>5000):
-        print(f"  Original {lang} dataset size: {len(ds)} articles")
-        ds = ds.select(range(3000))
-    all_ids = []
-    for article in ds:
-        if len(article["text"]) > 100:
-            all_ids.extend(tokenizer.encode(article["text"], add_special_tokens=False) + [tokenizer.eos_token_id])
-    lang_chunks[lang] = [all_ids[i:i + args.clm_max_length]
-                         for i in range(0, len(all_ids) - args.clm_max_length + 1, args.clm_max_length)]
-    accelerator.print(f"  {lang}: {len(lang_chunks[lang])} chunks")
+if os.path.exists(clm_adapter_path):
+    accelerator.print(f"\n{'='*50}\nPHASE 1: Loading existing CLM adapter from {clm_adapter_path}\n{'='*50}")
+    from peft import PeftModel
+    base_model = AutoModelForCausalLM.from_pretrained(model_name, torch_dtype=torch.float16, attn_implementation="sdpa")
+    model = PeftModel.from_pretrained(base_model, clm_adapter_path)
+    model = model.merge_and_unload()
+    accelerator.print("  Merged CLM adapter into base weights")
+else:
+    # ... existing Phase 1 training code stays exactly as-is ...
+    accelerator = Accelerator(mixed_precision="fp16", gradient_accumulation_steps=args.clm_accumulation_steps)
+    accelerator.print(f"\n{'='*50}\nPHASE 1: CLM Pretraining on Or + Tcy Wikipedia\n{'='*50}")
 
-wiki_dataset = PreChunkedDataset(lang_chunks["or"] + lang_chunks["tcy"])
-accelerator.print(f"  Total chunks: {len(wiki_dataset)}")
-del lang_chunks
+    tokenizer = AutoTokenizer.from_pretrained(model_name)
+    tokenizer.pad_token = tokenizer.eos_token
+    tokenizer.padding_side = "right"
 
-wiki_loader = DataLoader(wiki_dataset, batch_size=args.clm_batch_size, shuffle=True, num_workers=2, pin_memory=True)
-model = AutoModelForCausalLM.from_pretrained(model_name, torch_dtype=torch.float16,attn_implementation="sdpa")
+    # Tokenize, chunk, and balance Or/Tcy
+    lang_chunks = {}
+    for lang in ["or", "tcy"]:
+        ds = load_dataset("wikimedia/wikipedia", f"20231101.{lang}", split="train")
+        if(len(ds)>5000):
+            print(f"  Original {lang} dataset size: {len(ds)} articles")
+            ds = ds.select(range(3000))
+        all_ids = []
+        for article in ds:
+            if len(article["text"]) > 100:
+                all_ids.extend(tokenizer.encode(article["text"], add_special_tokens=False) + [tokenizer.eos_token_id])
+        lang_chunks[lang] = [all_ids[i:i + args.clm_max_length]
+                            for i in range(0, len(all_ids) - args.clm_max_length + 1, args.clm_max_length)]
+        accelerator.print(f"  {lang}: {len(lang_chunks[lang])} chunks")
 
-clm_lora_config = LoraConfig(
-    r=8, lora_alpha=16, bias="none", task_type="CAUSAL_LM", lora_dropout=0.05,
-    target_modules=build_lora_targets(28, 28 - args.clm_lora_layers, include_mlp=True),
-)
-model = get_peft_model(model, clm_lora_config)
-# model.gradient_checkpointing_enable()
-if accelerator.is_main_process:
-    model.print_trainable_parameters()
+    wiki_dataset = PreChunkedDataset(lang_chunks["or"] + lang_chunks["tcy"])
+    accelerator.print(f"  Total chunks: {len(wiki_dataset)}")
+    del lang_chunks
 
-clm_optimizer = AdamW(model.parameters(), lr=args.clm_lr, weight_decay=0.01)
-clm_scheduler = CosineAnnealingLR(clm_optimizer,
-    T_max=len(wiki_loader) * args.clm_epochs // args.clm_accumulation_steps, eta_min=1e-6)
+    wiki_loader = DataLoader(wiki_dataset, batch_size=args.clm_batch_size, shuffle=True, num_workers=2, pin_memory=True)
+    model = AutoModelForCausalLM.from_pretrained(model_name, torch_dtype=torch.float16,attn_implementation="sdpa")
 
-model, clm_optimizer, wiki_loader, clm_scheduler = accelerator.prepare(
-    model, clm_optimizer, wiki_loader, clm_scheduler)
+    clm_lora_config = LoraConfig(
+        r=8, lora_alpha=16, bias="none", task_type="CAUSAL_LM", lora_dropout=0.05,
+        target_modules=build_lora_targets(28, 28 - args.clm_lora_layers, include_mlp=True),
+    )
+    model = get_peft_model(model, clm_lora_config)
+    # model.gradient_checkpointing_enable()
+    if accelerator.is_main_process:
+        model.print_trainable_parameters()
 
-for epoch in range(args.clm_epochs):
-    model.train()
-    total_loss, start = 0, time.time()
-    for step, batch in enumerate(wiki_loader):
-        with accelerator.accumulate(model):
-            out = model(**batch)
-            accelerator.backward(out.loss)
-            if accelerator.sync_gradients:
-                accelerator.clip_grad_norm_(model.parameters(), 1.0)
-            clm_optimizer.step(); clm_scheduler.step(); clm_optimizer.zero_grad()
-        total_loss += out.loss.item()
-        if step % 100 == 0:
-            accelerator.print(f"  step {step}/{len(wiki_loader)} loss={out.loss.item():.4f} lr={clm_optimizer.param_groups[0]['lr']:.2e}")
-    accelerator.print(f"  CLM epoch {epoch+1} done in {time.time()-start:.0f}s — avg loss={total_loss/len(wiki_loader):.4f}")
+    clm_optimizer = AdamW(model.parameters(), lr=args.clm_lr, weight_decay=0.01)
+    clm_scheduler = CosineAnnealingLR(clm_optimizer,
+        T_max=len(wiki_loader) * args.clm_epochs // args.clm_accumulation_steps, eta_min=1e-6)
 
-# Save CLM adapter, merge into base
-accelerator.wait_for_everyone()
-model = accelerator.unwrap_model(model)
-if accelerator.is_main_process:
-    os.makedirs(args.output_path, exist_ok=True)
-    model.save_pretrained(os.path.join(args.output_path, "clm_adapter"))
-    tokenizer.save_pretrained(os.path.join(args.output_path, "tokenizer"))
-    accelerator.print(f"  Saved CLM adapter")
+    model, clm_optimizer, wiki_loader, clm_scheduler = accelerator.prepare(
+        model, clm_optimizer, wiki_loader, clm_scheduler)
 
-model = model.merge_and_unload()
-accelerator.print(f"  Merged CLM adapter into base weights")
-del wiki_loader, wiki_dataset, clm_optimizer, clm_scheduler
-torch.cuda.empty_cache()
+    for epoch in range(args.clm_epochs):
+        model.train()
+        total_loss, start = 0, time.time()
+        for step, batch in enumerate(wiki_loader):
+            with accelerator.accumulate(model):
+                out = model(**batch)
+                accelerator.backward(out.loss)
+                if accelerator.sync_gradients:
+                    accelerator.clip_grad_norm_(model.parameters(), 1.0)
+                clm_optimizer.step(); clm_scheduler.step(); clm_optimizer.zero_grad()
+            total_loss += out.loss.item()
+            if step % 100 == 0:
+                accelerator.print(f"  step {step}/{len(wiki_loader)} loss={out.loss.item():.4f} lr={clm_optimizer.param_groups[0]['lr']:.2e}")
+        accelerator.print(f"  CLM epoch {epoch+1} done in {time.time()-start:.0f}s — avg loss={total_loss/len(wiki_loader):.4f}")
+
+    # Save CLM adapter, merge into base
+    accelerator.wait_for_everyone()
+    model = accelerator.unwrap_model(model)
+    if accelerator.is_main_process:
+        os.makedirs(args.output_path, exist_ok=True)
+        model.save_pretrained(os.path.join(args.output_path, "clm_adapter"))
+        tokenizer.save_pretrained(os.path.join(args.output_path, "tokenizer"))
+        accelerator.print(f"  Saved CLM adapter")
+
+    model = model.merge_and_unload()
+    accelerator.print(f"  Merged CLM adapter into base weights")
+    del wiki_loader, wiki_dataset, clm_optimizer, clm_scheduler
+    torch.cuda.empty_cache()
 
 
 # ═══════════════════════════════════════════
@@ -319,6 +340,7 @@ collate_fn = make_collate_pad(tokenizer.eos_token_id)
 train_loaders, val_loaders = {}, {}
 
 for lang, cfg in LANG_CONFIG.items():
+    
     # Load label map
     label_map = None
     if cfg["map"]:
@@ -332,7 +354,7 @@ for lang, cfg in LANG_CONFIG.items():
         train_raw = load_jsonl(cfg["train"])
         val_raw = load_jsonl(cfg["val"])
     else:
-        all_raw = load_jsonl(cfg["train"])
+        all_raw = load_jsonl2(cfg["train"])
         train_raw, val_raw = split_data(all_raw, val_ratio=cfg["val_ratio"])
 
     train_ds = REGenDataset(train_raw, tokenizer, cfg["ml"], label_map=label_map, name=f"{lang}_train")
@@ -392,7 +414,7 @@ for epoch in range(args.re_epochs):
             re_optimizer.step(); re_scheduler.step(); re_optimizer.zero_grad()
         total_loss += loss.item()
         if step % 200 == 0:
-            accelerator.print(f"  step {step}/{len(schedule)} loss={out.loss.item():.4f} lr={re_optimizer.param_groups[0]['lr']:.2e}")
+            accelerator.print(f"  step {step}/{len(schedule)} loss={loss.item():.4f} lr={re_optimizer.param_groups[0]['lr']:.2e}")
 
     accelerator.print(f"  Done in {time.time()-start:.0f}s — avg loss={total_loss/len(schedule):.4f} — batches: {lang_counts}")
 
