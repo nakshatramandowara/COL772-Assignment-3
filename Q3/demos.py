@@ -57,9 +57,9 @@ LANG_TRAIN_FILES = {
 
 LABEL_DESC_BLOCK = """Location relations:
 - "A contains location B"
-- "A's capital is location B"
-- "A is city/state/province of country B" (A is a city/state/province/region, B is the country)
-- "A has subdivision B" (A is a country, B is a city/state/province/region in A)
+- "A's capital is location B" (A must be a country, B is its capital city)
+- "A is city/state/province of country B" (A is a city/state/province/region, B must be a country)
+- "A has subdivision B" (A must be a country, B is a city/state/province/region in A)
 - "A is a neighborhood in B" (A is a neighborhood, B is the city/area)
 
 People relations:
@@ -95,7 +95,8 @@ Given a sentence with two entities, output the relation from Entity A to Entity 
 IMPORTANT: The relation is DIRECTIONAL — always from A to B. Pay close attention to which entity is A and which is B.
 Example: If A="USA", B="Texas" → "A contains location B"
 Example: If A="Texas", B="USA" → "A is city/region/province/state of country B"
-
+Example: If A="Paris", B="France" → "A is city/region/province/state of country B"
+Example: If A="France", B="Paris" → "A's capital is location B
 Valid labels:
 {LABEL_DESC_BLOCK}
 
@@ -110,6 +111,11 @@ GOLDEN_EN_DEMOS = [
         "em1": "China", "em2": "Sichuan Province",
         "label": "/location/country/administrative_divisions",
     },
+    {
+    "sentence": "Paris has long been considered the cultural heart of France.",
+    "em1": "Paris", "em2": "France",
+    "label": "/location/administrative_division/country",
+},
     {
         "sentence": "The agricultural subsidies were criticized across Bavaria, a conservative state in southern Germany.",
         "em1": "Bavaria", "em2": "Germany",
