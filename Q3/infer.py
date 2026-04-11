@@ -12,7 +12,7 @@ sys.modules["flashinfer.prefill"] = None
 sys.modules["flashinfer.jit"] = None
 sys.modules["flashinfer.jit.core"] = None
 sys.modules["flashinfer.jit.cpp_ext"] = None
-
+import os
 import json
 import argparse
 import gc
