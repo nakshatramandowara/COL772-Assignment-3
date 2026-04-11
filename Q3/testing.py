@@ -17,34 +17,35 @@ TEST_EXAMPLE = {
 }
 
 # ─── Build prompt ───
-engine = DemoEngine(lang="en", data_dir="sft_dataset", num_demos=10, golden_demos=2)
-messages = engine.build_prompt(TEST_EXAMPLE["sentence"], TEST_EXAMPLE["em1"], TEST_EXAMPLE["em2"])
+if __name__ == '__main__':
+    engine = DemoEngine(lang="en", data_dir="sft_dataset", num_demos=10, golden_demos=2)
+    messages = engine.build_prompt(TEST_EXAMPLE["sentence"], TEST_EXAMPLE["em1"], TEST_EXAMPLE["em2"])
 
-print("=" * 80)
-print("FULL PROMPT")
-print("=" * 80)
-for msg in messages:
+    print("=" * 80)
+    print("FULL PROMPT")
+    print("=" * 80)
+    for msg in messages:
     print(f"\n[{msg['role']}]")
     print(msg["content"])
 
-print("\n" + "=" * 80)
-print(f"EXPECTED: {TEST_EXAMPLE['label']}")
-print("=" * 80)
+    print("\n" + "=" * 80)
+    print(f"EXPECTED: {TEST_EXAMPLE['label']}")
+    print("=" * 80)
 
-engine.free_index()
-del engine
-gc.collect()
+    engine.free_index()
+    del engine
+    gc.collect()
 
-# ─── Inference ───
-raw_outputs = run_vllm([messages], "meta-llama/Meta-Llama-3.1-8B-Instruct", tensor_parallel=2)
-raw = raw_outputs[0]
+    # ─── Inference ───
+    raw_outputs = run_vllm([messages], "meta-llama/Meta-Llama-3.1-8B-Instruct", tensor_parallel=2)
+    raw = raw_outputs[0]
 
-parsed = enforce_label(raw)
-expected = TEST_EXAMPLE.get("label", "")
+    parsed = enforce_label(raw)
+    expected = TEST_EXAMPLE.get("label", "")
 
-print("\n" + "=" * 80)
-print(f"RAW OUTPUT: '{raw}'")
-print(f"PARSED:     {parsed}")
-print(f"EXPECTED:   {expected}")
-print(f"MATCH:      {'✓' if parsed == expected else '✗'}")
-print("=" * 80)
+    print("\n" + "=" * 80)
+    print(f"RAW OUTPUT: '{raw}'")
+    print(f"PARSED:     {parsed}")
+    print(f"EXPECTED:   {expected}")
+    print(f"MATCH:      {'✓' if parsed == expected else '✗'}")
+    print("=" * 80)
