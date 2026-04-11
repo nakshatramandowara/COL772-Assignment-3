@@ -19,17 +19,16 @@ TEST_EXAMPLES = [
     {"sentence": "Russia has been holding up an entry visa to William F. Browder , who controls a $ 4 billion hedge fund in Moscow and is the largest foreign investor in the country 's stock market .",
     "em1": "Moscow",
     "em2": "Russia",
-    "label": "REGION_IN_COUNTRY",},
+    "label": "/location/administrative_division/country",},
 
     {"sentence": "Seven years old when the Germans invaded France in 1940, Isaac Sztrymfman was the only child of Polish-Jewish emigres who made a home in a Jewish neighborhood in Paris.",
     "em1": "Paris",
     "em2": "France",
-    "label": "REGION_IN_COUNTRY",
-},
+    "label": "/location/administrative_division/country",},
 {"sentence": "One ninth-century copy , from the Fulda monastery in Germany , was acquired in 1929 by the New York Academy of Medicine , along with thousands of other culinary books and documents .",
     "em1": "Germany",
     "em2": "Fulda",
-    "label": "LOCATION_CONTAINS_LOCATION",}
+    "label": "/location/location/contains",}
 ]
 
 

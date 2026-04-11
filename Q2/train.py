@@ -6,6 +6,7 @@ from torch.optim.lr_scheduler import CosineAnnealingLR
 from accelerate import Accelerator
 from datasets import load_dataset
 import torch
+import torch.nn.functional as F
 import argparse
 import os
 import time
@@ -27,6 +28,7 @@ parser.add_argument("--re_epochs", type=int, default=3)
 parser.add_argument("--re_lr", type=float, default=1e-4)
 parser.add_argument("--re_lora_layers", type=int, default=14)
 parser.add_argument("--re_accumulation_steps", type=int, default=1)
+parser.add_argument("--re_label_smoothing", type=float, default=0.1)
 parser.add_argument("--output_path", type=str, default="output_q2")
 parser.add_argument("--run_name", type=str, default="task2")
 args = parser.parse_args()
@@ -39,33 +41,58 @@ LANG_CONFIG = {
     "or":  {"bs": 8,  "ml": 512, "train": "sft_dataset/or_train.jsonl",  "map": "sft_dataset/or_map.json",  "val_ratio": 0.2},
     "tcy": {"bs": 8,  "ml": 512, "train": "sft_dataset/tcy_train.jsonl", "map": "sft_dataset/tcy_map.json", "val_ratio": 0.2},
 }
-
 LABEL_TO_SHORT = {
-    "/location/location/contains": "A_contains_B",
-    "/people/person/nationality": "A_citizen_of_B",
-    "/location/country/capital": "A_capital_is_B",
-    "/people/person/place_lived": "A_lived_in_B",
-    "/location/administrative_division/country": "A_division_of_B",
-    "/location/country/administrative_divisions": "A_has_division_B",
-    "/business/person/company": "A_works_at_B",
-    "/location/neighborhood/neighborhood_of": "A_neighborhood_of_B",
-    "/people/person/place_of_birth": "A_born_in_B",
-    "/people/deceased_person/place_of_death": "A_died_in_B",
-    "/business/company/founders": "A_founded_by_B",
-    "/people/person/children": "A_parent_of_B",
-    "/business/company/place_founded": "A_founded_in_B",
-    "/business/company_shareholder/major_shareholder_of": "A_invests_in_B",
-    "/business/company/major_shareholders": "A_investor_is_B",
-    "/sports/sports_team_location/teams": "A_hosts_team_B",
-    "/sports/sports_team/location": "A_plays_in_B",
-    "/people/person/religion": "A_religion_B",
-    "/people/ethnicity/geographic_distribution": "A_ethnicity_in_B",
-    "/business/company/advisors": "A_advisor_is_B",
-    "/people/person/ethnicity": "A_ethnicity_B",
-    "/people/ethnicity/people": "A_ethnicity_of_B",
-    "/people/person/profession": "A_profession_B",
-    "/business/company/industry": "A_industry_B",
+    "/location/location/contains":                        "PLACE_CONTAINS_PLACE",
+    "/location/country/capital":                          "COUNTRY_HAS_CAPITAL",
+    "/location/administrative_division/country":          "REGION_IN_COUNTRY",
+    "/location/country/administrative_divisions":         "COUNTRY_HAS_REGION",
+    "/location/neighborhood/neighborhood_of":             "NEIGHBORHOOD_IN_CITY",
+    "/people/person/nationality":                         "PERSON_CITIZEN_OF",
+    "/people/person/place_lived":                         "PERSON_LIVED_IN",
+    "/people/person/place_of_birth":                      "PERSON_BORN_IN",
+    "/people/deceased_person/place_of_death":              "PERSON_DIED_IN",
+    "/people/person/children":                            "PERSON_PARENT_OF",
+    "/people/person/profession":                          "PERSON_HAS_PROFESSION",
+    "/people/person/religion":                            "PERSON_HAS_RELIGION",
+    "/people/person/ethnicity":                           "PERSON_HAS_ETHNICITY",
+    "/people/ethnicity/people":                           "ETHNICITY_INCLUDES_PERSON",
+    "/people/ethnicity/geographic_distribution":          "ETHNICITY_IN_REGION",
+    "/business/person/company":                           "PERSON_WORKS_AT",
+    "/business/company/founders":                         "COMPANY_FOUNDED_BY",
+    "/business/company/place_founded":                    "COMPANY_FOUNDED_IN",
+    "/business/company_shareholder/major_shareholder_of": "INVESTOR_INVESTS_IN",
+    "/business/company/major_shareholders":               "COMPANY_HAS_INVESTOR",
+    "/business/company/advisors":                         "COMPANY_HAS_ADVISOR",
+    "/business/company/industry":                         "COMPANY_IN_INDUSTRY",
+    "/sports/sports_team_location/teams":                 "CITY_HOSTS_TEAM",
+    "/sports/sports_team/location":                       "TEAM_PLAYS_IN",
 }
+# LABEL_TO_SHORT = {
+#     "/location/location/contains": "A_contains_B",
+#     "/people/person/nationality": "A_citizen_of_B",
+#     "/location/country/capital": "A_capital_is_B",
+#     "/people/person/place_lived": "A_lived_in_B",
+#     "/location/administrative_division/country": "A_division_of_B",
+#     "/location/country/administrative_divisions": "A_has_division_B",
+#     "/business/person/company": "A_works_at_B",
+#     "/location/neighborhood/neighborhood_of": "A_neighborhood_of_B",
+#     "/people/person/place_of_birth": "A_born_in_B",
+#     "/people/deceased_person/place_of_death": "A_died_in_B",
+#     "/business/company/founders": "A_founded_by_B",
+#     "/people/person/children": "A_parent_of_B",
+#     "/business/company/place_founded": "A_founded_in_B",
+#     "/business/company_shareholder/major_shareholder_of": "A_invests_in_B",
+#     "/business/company/major_shareholders": "A_investor_is_B",
+#     "/sports/sports_team_location/teams": "A_hosts_team_B",
+#     "/sports/sports_team/location": "A_plays_in_B",
+#     "/people/person/religion": "A_religion_B",
+#     "/people/ethnicity/geographic_distribution": "A_ethnicity_in_B",
+#     "/business/company/advisors": "A_advisor_is_B",
+#     "/people/person/ethnicity": "A_ethnicity_B",
+#     "/people/ethnicity/people": "A_ethnicity_of_B",
+#     "/people/person/profession": "A_profession_B",
+#     "/business/company/industry": "A_industry_B",
+# }
 SHORT_TO_LABEL = {v: k for k, v in LABEL_TO_SHORT.items()}
 
 
@@ -350,12 +377,20 @@ for epoch in range(args.re_epochs):
     for step, (lang, batch) in enumerate(schedule):
         lang_counts[lang] = lang_counts.get(lang, 0) + 1
         with accelerator.accumulate(model):
-            out = model(**batch)
-            accelerator.backward(out.loss)
+            logits = model(input_ids=batch["input_ids"], attention_mask=batch["attention_mask"]).logits
+            shift_logits = logits[..., :-1, :].contiguous()
+            shift_labels = batch["labels"][..., 1:].contiguous()
+            loss = F.cross_entropy(
+                shift_logits.view(-1, shift_logits.size(-1)),
+                shift_labels.view(-1),
+                ignore_index=-100,
+                label_smoothing=args.re_label_smoothing,
+            )
+            accelerator.backward(loss)
             if accelerator.sync_gradients:
                 accelerator.clip_grad_norm_(model.parameters(), 1.0)
             re_optimizer.step(); re_scheduler.step(); re_optimizer.zero_grad()
-        total_loss += out.loss.item()
+        total_loss += loss.item()
         if step % 200 == 0:
             accelerator.print(f"  step {step}/{len(schedule)} loss={out.loss.item():.4f} lr={re_optimizer.param_groups[0]['lr']:.2e}")
 
