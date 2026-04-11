@@ -15,7 +15,7 @@ import gc
 #     "em2": "Texas",
 #     "label": "PERSON_LIVED_IN",
 # }
-TEST_EXAMPLE = {
+TEST_EXAMPLES = [
     {"sentence": "Russia has been holding up an entry visa to William F. Browder , who controls a $ 4 billion hedge fund in Moscow and is the largest foreign investor in the country 's stock market .",
     "em1": "Moscow",
     "em2": "Russia",
@@ -30,40 +30,41 @@ TEST_EXAMPLE = {
     "em1": "Germany",
     "em2": "Fulda",
     "label": "LOCATION_CONTAINS_LOCATION",}
-}
+]
 
 
 # ─── Build prompt ───
 if __name__ == '__main__':
     engine = DemoEngine(lang="en", data_dir="sft_dataset", num_demos=10, golden_demos=2)
-    messages = engine.build_prompt(TEST_EXAMPLE["sentence"], TEST_EXAMPLE["em1"], TEST_EXAMPLE["em2"])
+    for TEST_EXAMPLE in TEST_EXAMPLES:
+        messages = engine.build_prompt(TEST_EXAMPLE["sentence"], TEST_EXAMPLE["em1"], TEST_EXAMPLE["em2"])
 
-    print("=" * 80)
-    print("FULL PROMPT")
-    print("=" * 80)
-    for msg in messages:
-        print(f"\n[{msg['role']}]")
-        print(msg["content"])
+        print("=" * 80)
+        print("FULL PROMPT")
+        print("=" * 80)
+        for msg in messages:
+            print(f"\n[{msg['role']}]")
+            print(msg["content"])
 
-    print("\n" + "=" * 80)
-    print(f"EXPECTED: {TEST_EXAMPLE['label']}")
-    print("=" * 80)
+        print("\n" + "=" * 80)
+        print(f"EXPECTED: {TEST_EXAMPLE['label']}")
+        print("=" * 80)
 
-    engine.free_index()
-    del engine
-    gc.collect()
-  
+        engine.free_index()
+        del engine
+        gc.collect()
 
-    # ─── Inference ───
-    raw_outputs = run_vllm([messages], "meta-llama/Meta-Llama-3.1-8B-Instruct", tensor_parallel=2)
-    raw = raw_outputs[0]
 
-    parsed = enforce_label(raw)
-    expected = TEST_EXAMPLE.get("label", "")
+        # ─── Inference ───
+        raw_outputs = run_vllm([messages], "meta-llama/Meta-Llama-3.1-8B-Instruct", tensor_parallel=2)
+        raw = raw_outputs[0]
 
-    print("\n" + "=" * 80)
-    print(f"RAW OUTPUT: '{raw}'")
-    print(f"PARSED:     {parsed}")
-    print(f"EXPECTED:   {expected}")
-    print(f"MATCH:      {'✓' if parsed == expected else '✗'}")
-    print("=" * 80)
+        parsed = enforce_label(raw)
+        expected = TEST_EXAMPLE.get("label", "")
+
+        print("\n" + "=" * 80)
+        print(f"RAW OUTPUT: '{raw}'")
+        print(f"PARSED:     {parsed}")
+        print(f"EXPECTED:   {expected}")
+        print(f"MATCH:      {'✓' if parsed == expected else '✗'}")
+        print("=" * 80)
