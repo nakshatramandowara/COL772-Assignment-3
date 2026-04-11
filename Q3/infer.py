@@ -4,7 +4,8 @@ Uses Llama-3.1-8B-Instruct via vLLM.
 Grounded output format: A="X" B="Y" → LABEL, parsed by enforce_label.
 """
 
-
+import os
+os.environ["VLLM_ATTENTION_BACKEND"] = "TORCH_SDPA"
 import sys
 sys.modules["flashinfer"] = None
 sys.modules["flashinfer.decode"] = None
@@ -12,7 +13,7 @@ sys.modules["flashinfer.prefill"] = None
 sys.modules["flashinfer.jit"] = None
 sys.modules["flashinfer.jit.core"] = None
 sys.modules["flashinfer.jit.cpp_ext"] = None
-import os
+
 import json
 import argparse
 import gc
