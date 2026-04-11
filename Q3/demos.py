@@ -107,13 +107,18 @@ GOLDEN_EN_DEMOS = [
     {
         "sentence": "The devastating earthquake destroyed several villages in Sichuan Province, China, leaving thousands homeless.",
         "em1": "China", "em2": "Sichuan Province",
-        "label": "PLACE_CONTAINS_PLACE",
+        "label": "COUNTRY_HAS_REGION",
     },
     {
         "sentence": "The agricultural subsidies were criticized across Bavaria, a conservative state in southern Germany.",
         "em1": "Bavaria", "em2": "Germany",
         "label": "REGION_IN_COUNTRY",
     },
+    {
+    "sentence": "The tech boom has transformed Austin, one of the fastest-growing cities in Texas.",
+    "em1": "Texas", "em2": "Austin",
+    "label": "PLACE_CONTAINS_PLACE",
+},
     {
         "sentence": "Following tense negotiations in Tokyo, Japan's bustling capital, diplomats announced a trade agreement.",
         "em1": "Japan", "em2": "Tokyo",
