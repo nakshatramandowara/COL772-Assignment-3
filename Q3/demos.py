@@ -216,9 +216,14 @@ def enforce_label(raw_text):
 
 def _flatten_demos(data, label_map=None):
     demos = []
+    seen = set()
     for entry in data:
         sent = entry["sentText"]
         for rm in entry.get("relationMentions", []):
+            key = (rm["em1Text"], rm["em2Text"])
+            if key in seen:
+                continue
+            seen.add(key)
             raw_label = rm.get("label", "NA")
             if label_map and raw_label in label_map:
                 en_label = label_map[raw_label]
@@ -283,11 +288,22 @@ class DemoEngine:
         )
         self.tfidf_matrix = self.vectorizer.fit_transform(self.sentences)
 
-    def retrieve(self, query_sent, k=10):
+    def retrieve(self, query_sent, k=10, max_per_label=2):
         q_vec = self.vectorizer.transform([query_sent])
         scores = (self.tfidf_matrix @ q_vec.T).toarray().ravel()
-        top_idx = np.argsort(scores)[::-1][:k]
-        return [self.demos[i] for i in top_idx]
+        top_idx = np.argsort(scores)[::-1]
+        
+        selected = []
+        label_counts = {}
+        for i in top_idx:
+            if len(selected) >= k:
+                break
+            label = self.demos[i]["en_label"]
+            label_counts[label] = label_counts.get(label, 0) + 1
+            if label_counts[label] > max_per_label:
+                continue
+            selected.append(self.demos[i])
+        return selected
 
     def build_prompt(self, sentence, em1, em2):
         retrieved = self.retrieve(sentence, k=self.num_demos - self.golden_demos)
