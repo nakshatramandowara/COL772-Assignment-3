@@ -289,7 +289,7 @@ class DemoEngine:
         )
         self.tfidf_matrix = self.vectorizer.fit_transform(self.sentences)
 
-    def retrieve(self, query_sent, k=10, max_per_label=2):
+    def retrieve(self, query_sent, k=10, max_per_label=1):
         q_vec = self.vectorizer.transform([query_sent])
         scores = (self.tfidf_matrix @ q_vec.T).toarray().ravel()
         top_idx = np.argsort(scores)[::-1]
