@@ -9,11 +9,17 @@ from demos import DemoEngine, enforce_label, LABEL_MAP
 import gc
 
 # ─── Edit this ───
+# TEST_EXAMPLE = {
+#     "sentence": "It was also fictionalized in one of the longest novels ever written, Sironia, Texas by Madison Cooper.",
+#     "em1": "Madison Cooper",
+#     "em2": "Texas",
+#     "label": "PERSON_LIVED_IN",
+# }
 TEST_EXAMPLE = {
-    "sentence": "It was also fictionalized in one of the longest novels ever written, Sironia, Texas by Madison Cooper.",
-    "em1": "Madison Cooper",
-    "em2": "Texas",
-    "label": "PERSON_LIVED_IN",
+    "sentence": "Russia has been holding up an entry visa to William F. Browder , who controls a $ 4 billion hedge fund in Moscow and is the largest foreign investor in the country 's stock market .",
+    "em1": "Moscow",
+    "em2": "Russia",
+    "label": "REGION_IN_COUNTRY"
 }
 
 # ─── Build prompt ───
