@@ -273,10 +273,9 @@ class DemoEngine:
 
         messages = [{"role": "system", "content": SYSTEM_PROMPT}]
         for d in all_demos:
-            en_label = d.get("en_label", d.get("label", "NA"))
-            simple = LABEL_MAP.get(en_label, "NA")
-            if simple not in LABEL_MAP_INV:
-                simple = "NA"
+            en_label = d["en_label"] if "en_label" in d else d["label"]
+            simple = LABEL_MAP.get(en_label, en_label)
+            _ = LABEL_MAP_INV[simple]  # KeyError if invalid
             messages.append({"role": "user", "content": _format_query(d["sentence"], d["em1"], d["em2"])})
             messages.append({"role": "assistant", "content": _format_answer(simple, d["em1"], d["em2"])})
 
