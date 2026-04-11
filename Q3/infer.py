@@ -115,6 +115,7 @@ if __name__ == '__main__':
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--model_name", type=str, default="meta-llama/Meta-Llama-3.1-8B-Instruct")
     parser.add_argument("--backend", type=str, default="vllm", choices=["vllm", "hf"])
+    parser.add_argument("--max_test_samples", type=int, default=200, help="Max number of test samples to process")
     args = parser.parse_args()
 
     if not os.path.exists(args.test_file):
@@ -136,7 +137,7 @@ if __name__ == '__main__':
 
     # ─── Load Test Data ───
     print(f"Loading test data from {args.test_file}...")
-    test_data = load_jsonl(args.test_file)[:200]
+    test_data = load_jsonl(args.test_file)[:args.max_test_samples]
     print(f"Test sentences: {len(test_data)}")
 
     # ─── Build All Prompts ───
