@@ -1,87 +1,47 @@
 """
-Demo selection logic for Task 3 ICL.
-- Import DemoEngine, SIMPLE_LABELS, etc. from infer_task3.py
-- Or run standalone: python demos.py <lang> --query "sentence" --em1 "X" --em2 "Y"
+Demo selection and prompt construction for Task 3.
+3-word directional labels for constrained decoding.
+Grounded prompt format: entities restated in assistant responses.
 """
 
-from difflib import get_close_matches, SequenceMatcher
 import os
 import json
 import random
 import numpy as np
-import faiss
-from collections import Counter
 from sklearn.feature_extraction.text import TfidfVectorizer
 
-random.seed(42)
-
-# ─── Natural language label mapping ───
-LABEL_TO_SIMPLE = {
-    "/location/location/contains":                       "A contains location B",
-    "/people/person/nationality":                        "A is a citizen of nation B",
-    "/location/country/capital":                         "B is the capital city of A",
-    "/people/person/place_lived":                        "A lived in location B",
-    "/location/administrative_division/country":         "A is region/province/state of country B",
-    "/location/country/administrative_divisions":        "B is region/province/state of country A",
-    "/business/person/company":                          "A works at company B",
-    "/location/neighborhood/neighborhood_of":            "A is a neighborhood of B",
-    "/people/person/place_of_birth":                     "A was born in location B",
-    "/people/deceased_person/place_of_death":            "A died in location B",
-    "/business/company/founders":                        "A was founded by person B",
-    "/people/person/children":                           "A is parent of B",
-    "/business/company/place_founded":                   "A was founded in location B",
-    "/business/company_shareholder/major_shareholder_of":"A is investor in company B",
-    "/business/company/major_shareholders":              "B is investor in company A",
-    "/sports/sports_team_location/teams":                "A hosts team B",
-    "/sports/sports_team/location":                      "A plays in location B",
-    "/people/person/religion":                           "A follows religion B",
-    "/people/ethnicity/geographic_distribution":         "A is ethnicity found in location B",
-    "/business/company/advisors":                        "B is an advisor of company A",
-    "/people/person/ethnicity":                          "A has ethnicity B",
-    "/people/ethnicity/people":                          "B has ethnicity A",
-    "/people/person/profession":                         "A's profession is B",
-    "/business/company/industry":                        "A is in industry B",
+# ─── Canonical Labels (A_ROLE → B_ROLE encoded in label) ───
+LABEL_MAP = {
+    "/location/location/contains":                        "PLACE_CONTAINS_PLACE",
+    "/location/country/capital":                          "COUNTRY_HAS_CAPITAL",
+    "/location/administrative_division/country":          "REGION_IN_COUNTRY",
+    "/location/country/administrative_divisions":         "COUNTRY_HAS_REGION",
+    "/location/neighborhood/neighborhood_of":             "NEIGHBORHOOD_IN_CITY",
+    "/people/person/nationality":                         "PERSON_CITIZEN_OF",
+    "/people/person/place_lived":                         "PERSON_LIVED_IN",
+    "/people/person/place_of_birth":                      "PERSON_BORN_IN",
+    "/people/deceased_person/place_of_death":              "PERSON_DIED_IN",
+    "/people/person/children":                            "PERSON_PARENT_OF",
+    "/people/person/profession":                          "PERSON_HAS_PROFESSION",
+    "/people/person/religion":                            "PERSON_HAS_RELIGION",
+    "/people/person/ethnicity":                           "PERSON_HAS_ETHNICITY",
+    "/people/ethnicity/people":                           "ETHNICITY_INCLUDES_PERSON",
+    "/people/ethnicity/geographic_distribution":          "ETHNICITY_IN_REGION",
+    "/business/person/company":                           "PERSON_WORKS_AT",
+    "/business/company/founders":                         "COMPANY_FOUNDED_BY",
+    "/business/company/place_founded":                    "COMPANY_FOUNDED_IN",
+    "/business/company_shareholder/major_shareholder_of": "INVESTOR_INVESTS_IN",
+    "/business/company/major_shareholders":               "COMPANY_HAS_INVESTOR",
+    "/business/company/advisors":                         "COMPANY_HAS_ADVISOR",
+    "/business/company/industry":                         "COMPANY_IN_INDUSTRY",
+    "/sports/sports_team_location/teams":                 "CITY_HOSTS_TEAM",
+    "/sports/sports_team/location":                       "TEAM_PLAYS_IN",
+    "NA":                                                 "NA",
 }
-SIMPLE_TO_LABEL = {v: k for k, v in LABEL_TO_SIMPLE.items()}
-SIMPLE_LABELS = list(SIMPLE_TO_LABEL.keys()) + ["none"]
+LABEL_MAP_INV = {v: k for k, v in LABEL_MAP.items()}
+SIMPLE_LABELS = list(LABEL_MAP_INV.keys())
 
-
-# ─── Golden English Demos ───
-GOLDEN_EN_DEMOS = [
-    {
-        "sentence": "The devastating earthquake destroyed several villages in Sichuan Province, China, leaving thousands homeless.",
-        "em1": "China", "em2": "Sichuan Province",
-        "label": "A contains location B",
-    },
-    {
-        "sentence": "The agricultural subsidies were criticized across Bavaria, a conservative state in southern Germany.",
-        "em1": "Bavaria", "em2": "Germany",
-        "label": "A is region/province/state of B",
-    },
-    {
-        "sentence": "Following tense negotiations in Tokyo, Japan's bustling capital, diplomats announced a trade agreement.",
-        "em1": "Japan", "em2": "Tokyo",
-        "label": "A's capital is location B",
-    },
-    {
-        "sentence": "It was also fictionalized in one of the longest novels ever written, ''Sironia, Texas'' by Madison Cooper, a 1,731-page epic published in two volumes in 1953.",
-        "em1": "Madison Cooper", "em2": "Texas",
-        "label": "A lived in location B",
-    },
-    {
-        "sentence": "The retrospective features the early sketches of Diego Rivera, the legendary artist who returned to Mexico after studying in Europe.",
-        "em1": "Diego Rivera", "em2": "Mexico",
-        "label": "A is a citizen of nation B",
-    },
-    {
-        "sentence": "The sweeping regulations were criticized by Jamie Dimon, the chief executive of JPMorgan Chase, during an interview.",
-        "em1": "Jamie Dimon", "em2": "JPMorgan Chase",
-        "label": "A works at company B",
-    },
-]
-
-
-# ─── Label Maps ───
+# ─── Lang map files ───
 LANG_MAP_FILES = {
     "hi": "hi_map.json",
     "kn": "kn_map.json",
@@ -96,344 +56,234 @@ LANG_TRAIN_FILES = {
     "tcy": "tcy_train.jsonl",
 }
 
-
 # ─── System Prompt ───
-LABEL_DESC_BLOCK = """Location relations:
-- "A contains location B" 
-- "A's capital is location B"
-- "A has subdivision B" (A is a country, B is a state/province/region in A)
-- "A is region/province/state of B"
-- "A is a neighborhood of B" (A is a neighborhood, B is the city/area)
+LABEL_DESC = """Labels (direction is always A → B, first word = what A is):
 
-People relations:
-- "A is a citizen of nation B"(B MUST be a nation/country not a city/region)
-- "A lived in location B" 
-- "A was born in location B" 
-- "A died in location B" 
-- "A is parent of B"
-- "A's profession is B" 
-- "A follows religion B" 
+PLACE_CONTAINS_PLACE — A contains location B
+COUNTRY_HAS_CAPITAL — A is a country, B is its capital
+COUNTRY_HAS_REGION — A is a country, B is a state/province in A
+REGION_IN_COUNTRY — A is a state/province, B is its country
+NEIGHBORHOOD_IN_CITY — A is a neighborhood, B is the city
 
-Business relations:
-- "A works at company B" 
-- "A was founded by person B"
-- "A was founded in location B" 
-- "A has investor B" 
-- "A invests in company B"
-- "A is a company with advisor B" 
-- "A is in industry B" 
+PERSON_CITIZEN_OF — A is a person, B is their nation
+PERSON_LIVED_IN — A is a person, B is where they lived
+PERSON_BORN_IN — A is a person, B is their birthplace
+PERSON_DIED_IN — A is a person, B is where they died
+PERSON_PARENT_OF — A is a parent, B is their child
+PERSON_HAS_PROFESSION — A is a person, B is their profession
+PERSON_HAS_RELIGION — A is a person, B is their religion
+PERSON_HAS_ETHNICITY — A is a person, B is their ethnicity
+PERSON_WORKS_AT — A is a person, B is the company they work at
 
-Sports relations:
-- "A hosts team B" (A is a city/region, B is a team)
-- "A plays in location B" 
+COMPANY_FOUNDED_BY — A is a company, B is its founder
+COMPANY_FOUNDED_IN — A is a company, B is the founding location
+COMPANY_HAS_INVESTOR — A is a company, B is an investor
+COMPANY_HAS_ADVISOR — A is a company, B is an advisor
+COMPANY_IN_INDUSTRY — A is a company, B is the industry
+INVESTOR_INVESTS_IN — A is an investor, B is the company
 
-Ethnicity relations:
-- "A has ethnicity B" (A is a person, B is an ethnicity)
-- "A is the ethnicity OF person B" (A is an ethnicity, B is a person)
-- "A is ethnicity found in location B" (A is an ethnicity, B is a region)
-"""
-SYSTEM_PROMPT = f"""You are a highly precise relation extraction system.
-Given a sentence with two entities, output the relation from Entity A to Entity B.
+CITY_HOSTS_TEAM — A is a city, B is a sports team based there
+TEAM_PLAYS_IN — A is a team, B is the location they play in
 
-IMPORTANT: The relation is DIRECTIONAL — always from A to B. Pay close attention to which entity is A and which is B.
-Example: If A="USA", B="Texas" → "A contains location B"
-Example: If A="Texas", B="USA" → "A is state/province/region of B"
+ETHNICITY_INCLUDES_PERSON — A is an ethnicity, B is a person of that ethnicity
+ETHNICITY_IN_REGION — A is an ethnicity, B is a region where it is found
 
-Valid labels:
-{LABEL_DESC_BLOCK}
+NA — no relation"""
 
-Output ONLY one valid label exactly as written above.
-SPECIFICITY: When multiple relations could apply, choose the most specific one.
-Example:A="China", B="Beijing" → "A's capital is location B" (more specific than "A contains location B")
-"""
+SYSTEM_PROMPT = f"""You are a relation extraction system.
+Given a sentence and two entities A and B, output the directed relation from A to B.
+Restate the entities before the label as shown in the examples.
+
+Be specific: if A is a country and B is its capital, use COUNTRY_HAS_CAPITAL not PLACE_CONTAINS_PLACE.
+
+{LABEL_DESC}
+
+Reply format: A="<entity>" B="<entity>" → LABEL"""
 
 
-def load_label_map(path):
-    with open(path) as f:
-        return json.load(f)
+# ─── Golden demos ───
+GOLDEN_EN_DEMOS = [
+    {
+        "sentence": "The devastating earthquake destroyed several villages in Sichuan Province, China, leaving thousands homeless.",
+        "em1": "China", "em2": "Sichuan Province",
+        "label": "PLACE_CONTAINS_PLACE",
+    },
+    {
+        "sentence": "The agricultural subsidies were criticized across Bavaria, a conservative state in southern Germany.",
+        "em1": "Bavaria", "em2": "Germany",
+        "label": "REGION_IN_COUNTRY",
+    },
+    {
+        "sentence": "Following tense negotiations in Tokyo, Japan's bustling capital, diplomats announced a trade agreement.",
+        "em1": "Japan", "em2": "Tokyo",
+        "label": "COUNTRY_HAS_CAPITAL",
+    },
+    {
+        "sentence": "It was also fictionalized in one of the longest novels ever written, Sironia, Texas by Madison Cooper.",
+        "em1": "Madison Cooper", "em2": "Texas",
+        "label": "PERSON_LIVED_IN",
+    },
+    {
+        "sentence": "The retrospective features the early sketches of Diego Rivera, the legendary artist who returned to Mexico after studying in Europe.",
+        "em1": "Diego Rivera", "em2": "Mexico",
+        "label": "PERSON_CITIZEN_OF",
+    },
+    {
+        "sentence": "The sweeping regulations were criticized by Jamie Dimon, the chief executive of JPMorgan Chase, during an interview.",
+        "em1": "Jamie Dimon", "em2": "JPMorgan Chase",
+        "label": "PERSON_WORKS_AT",
+    },
+]
 
 
-def enforce_label(raw_output):
-    text = raw_output.strip().split("\n")[0].strip()
-
-    if text in SIMPLE_TO_LABEL:
-        return SIMPLE_TO_LABEL[text]
-    if text == "none":
-        return "NA"
-
-    lower_map = {k.lower(): k for k in SIMPLE_TO_LABEL}
-    text_lower = text.lower().strip("\"'.,;:!? ")
-    if text_lower in lower_map:
-        return SIMPLE_TO_LABEL[lower_map[text_lower]]
-    if text_lower == "none":
-        return "NA"
-
-    def get_core(s):
-        s = s.lower()
-        if s.startswith("a "):
-            s = s[2:]
-        if s.endswith(" b"):
-            s = s[:-2]
-        return s.strip()
-
-    text_core = get_core(text_lower)
-    best_score, best_label = 0, None
-    for simple_label in SIMPLE_LABELS:
-        if simple_label == "none":
-            continue
-        label_core = get_core(simple_label)
-        score = SequenceMatcher(None, text_core, label_core).ratio()
-        if score > best_score:
-            best_score = score
-            best_label = simple_label
-
-    if best_score > 0.6 and best_label:
-        return SIMPLE_TO_LABEL[best_label]
-
-    all_ontology = list(LABEL_TO_SIMPLE.keys())
-    path_lower_map = {l.lower(): l for l in all_ontology}
-    if text_lower in path_lower_map:
-        return path_lower_map[text_lower]
-
-    path_matches = get_close_matches(text_lower, list(path_lower_map.keys()), n=1, cutoff=0.6)
-    if path_matches:
-        return path_lower_map[path_matches[0]]
-
-    return "NA"
-
-
-# ─── Data Loading ───
+# ─── Utilities ───
 def load_jsonl(path):
-    if not os.path.exists(path):
-        return []
-    results = []
     with open(path, encoding="utf-8") as f:
-        first_char = f.read(1)
-        f.seek(0)
-        if first_char == "[":
+        content = f.read().strip()
+    try:
+        data = json.loads(content)
+        if isinstance(data, list):
+            return data
+        return [data]
+    except json.JSONDecodeError:
+        pass
+    results = []
+    for line in content.splitlines():
+        line = line.strip()
+        if line:
             try:
-                return json.load(f)
+                results.append(json.loads(line))
             except json.JSONDecodeError:
                 pass
-        for line in f:
-            line = line.strip()
-            if line:
-                try:
-                    results.append(json.loads(line))
-                except json.JSONDecodeError:
-                    continue
     return results
 
 
-def flatten_to_pairs(data, label_map=None):
-    pairs = []
+def load_label_map(path):
+    """Returns {english_ontology_label: lang_label}"""
+    raw = json.load(open(path, encoding="utf-8"))
+    first_key = next(iter(raw))
+    if first_key.startswith("/"):
+        return raw
+    return {v: k for k, v in raw.items()}
+
+
+def enforce_label(raw_text):
+    """Parse grounded output 'A="X" B="Y" → LABEL' and return ontology label."""
+    text = raw_text.strip()
+    # Extract label after →
+    if "→" in text:
+        text = text.split("→")[-1].strip()
+    elif "->" in text:
+        text = text.split("->")[-1].strip()
+    text = text.strip().strip('"').strip("'").strip()
+    if text in LABEL_MAP_INV:
+        return LABEL_MAP_INV[text]
+    upper = text.upper().replace(" ", "_")
+    if upper in LABEL_MAP_INV:
+        return LABEL_MAP_INV[upper]
+    # Last resort: check if any label is a substring
+    for label in LABEL_MAP_INV:
+        if label in text.upper():
+            return LABEL_MAP_INV[label]
+    return "NA"
+
+
+def _flatten_demos(data, label_map=None):
+    demos = []
     for entry in data:
         sent = entry["sentText"]
         for rm in entry.get("relationMentions", []):
-            label = rm.get("label", "NA")
-            if label_map:
-                label = label_map.get(label, label)
-            simple = LABEL_TO_SIMPLE.get(label, None)
-            if simple is None:
-                continue
-            pairs.append({
+            raw_label = rm.get("label", "NA")
+            if label_map and raw_label in label_map:
+                en_label = label_map[raw_label]
+            else:
+                en_label = raw_label
+            demos.append({
                 "sentence": sent,
                 "em1": rm["em1Text"],
                 "em2": rm["em2Text"],
-                "label": simple,
+                "en_label": en_label,
             })
-    return pairs
+    return demos
 
 
-# ─── Label-balanced selection from FAISS results ───
-def select_balanced_demos(candidates, budget):
-    if len(candidates) <= budget:
-        return candidates
+def _format_query(sentence, em1, em2):
+    return f'Sentence: {sentence}\nA: "{em1}" → B: "{em2}"'
 
-    max_per_label = max(3, budget // 3)
-    selected = []
-    label_counts = Counter()
 
-    for demo in candidates:
-        if label_counts[demo["label"]] < max_per_label:
-            selected.append(demo)
-            label_counts[demo["label"]] += 1
-        if len(selected) >= budget:
-            break
-
-    if len(selected) < budget:
-        for demo in candidates:
-            if demo not in selected:
-                selected.append(demo)
-            if len(selected) >= budget:
-                break
-
-    return selected
+def _format_answer(simple_label, em1, em2):
+    return f'A="{em1}" B="{em2}" → {simple_label}'
 
 
 # ─── Demo Engine ───
 class DemoEngine:
-    def __init__(self, lang, data_dir="sft_dataset", en_data_dir="en_sft_dataset",
-                 num_demos=10,golden_demos=4, max_pool=10000):
+    def __init__(self, lang, data_dir, num_demos=10, golden_demos=2, seed=42):
+        random.seed(seed)
+        np.random.seed(seed)
         self.lang = lang
         self.num_demos = num_demos
-        
+        self.golden_demos = golden_demos
 
-        # Load label maps
-        if lang == "en":
-            self.lang_to_en = {}
-        else:
-            en_to_lang = json.load(open(os.path.join(data_dir, LANG_MAP_FILES[lang])))
-            self.lang_to_en = {v: k for k, v in en_to_lang.items()}
+        self.demos = []
 
-        # Load demo pool
-        if lang == "en":
-            raw = load_jsonl(os.path.join(en_data_dir, "train.jsonl"))
-            self.lang_demos = flatten_to_pairs(raw)
-        else:
-            raw = load_jsonl(os.path.join(data_dir, LANG_TRAIN_FILES[lang]))
-            self.lang_demos = flatten_to_pairs(raw, label_map=self.lang_to_en)
+        # Lang-specific demos
+        if lang in LANG_TRAIN_FILES:
+            lang_path = os.path.join(data_dir, LANG_TRAIN_FILES[lang])
+            if os.path.exists(lang_path):
+                lang_data = load_jsonl(lang_path)
+                lmap = None
+                if lang in LANG_MAP_FILES:
+                    map_path = os.path.join(data_dir, LANG_MAP_FILES[lang])
+                    if os.path.exists(map_path):
+                        raw_map = json.load(open(map_path, encoding="utf-8"))
+                        first_key = next(iter(raw_map))
+                        if first_key.startswith("/"):
+                            lmap = {v: k for k, v in raw_map.items()}
+                        else:
+                            lmap = dict(raw_map)
+                self.demos.extend(_flatten_demos(lang_data, label_map=lmap))
 
-        if len(self.lang_demos) > max_pool:
-            self.lang_demos = random.sample(self.lang_demos, max_pool)
+        # English fill
+        en_path = os.path.join(data_dir, "..", "en_sft_dataset", "train.jsonl")
+        if not os.path.exists(en_path):
+            en_path = os.path.join("en_sft_dataset", "train.jsonl")
+        if os.path.exists(en_path):
+            en_data = load_jsonl(en_path)
+            self.demos.extend(_flatten_demos(en_data))
 
-        # Deduplicate: drop (sentence, em1, em2) triples with conflicting labels
-        key_counts = Counter()
-        for demo in self.lang_demos:
-            key_counts[ demo["em1"], demo["em2"]] += 1
-        self.lang_demos = [
-            d for d in self.lang_demos
-            if key_counts[(d["em1"], d["em2"])] == 1#remove repeated entity pairs
-        ]
+        print(f"Demo pool: {len(self.demos)} + {len(GOLDEN_EN_DEMOS)} golden (k={num_demos}, golden={golden_demos})")
 
-        # Compute k values
-       
-        self.k_golden = golden_demos
-        self.k_faiss = num_demos - self.k_golden
-        self.k_faiss_fetch = min(self.k_faiss * 3, len(self.lang_demos)) if self.lang_demos else 0
+        # TF-IDF index
+        self.sentences = [d["sentence"] for d in self.demos]
+        self.vectorizer = TfidfVectorizer(
+            analyzer="char_wb", ngram_range=(2, 4), max_features=50000
+        )
+        self.tfidf_matrix = self.vectorizer.fit_transform(self.sentences)
 
-        # Build lang FAISS index (TF-IDF char n-grams)
-        self.lang_vectorizer = None
-        self.lang_index = None
-        self.lang_dense = None
-        if self.lang_demos:
-            sentences = [d["sentence"] for d in self.lang_demos]
-            self.lang_vectorizer = TfidfVectorizer(
-                max_features=10000, analyzer="char_wb",
-                ngram_range=(2, 4), sublinear_tf=True,
-            )
-            features = self.lang_vectorizer.fit_transform(sentences)
-            self.lang_dense = np.ascontiguousarray(features.toarray(), dtype=np.float32)
-            faiss.normalize_L2(self.lang_dense)
-            self.lang_index = faiss.IndexFlatIP(self.lang_dense.shape[1])
-            self.lang_index.add(self.lang_dense)
-
-        # Build golden FAISS index (separate TF-IDF)
-        self.gold_vectorizer = None
-        self.gold_index = None
-        self.gold_dense = None
-        if GOLDEN_EN_DEMOS and self.k_golden > 0:
-            gold_sentences = [d["sentence"] for d in GOLDEN_EN_DEMOS]
-            self.gold_vectorizer = TfidfVectorizer(
-                max_features=5000, analyzer="char_wb",
-                ngram_range=(2, 4), sublinear_tf=True,
-            )
-            gold_features = self.gold_vectorizer.fit_transform(gold_sentences)
-            self.gold_dense = np.ascontiguousarray(gold_features.toarray(), dtype=np.float32)
-            faiss.normalize_L2(self.gold_dense)
-            self.gold_index = faiss.IndexFlatIP(self.gold_dense.shape[1])
-            self.gold_index.add(self.gold_dense)
-
-        print(f"Demo pool: {len(self.lang_demos)} lang + {len(GOLDEN_EN_DEMOS)} golden "
-              f"(k_faiss={self.k_faiss}, k_golden={self.k_golden})")
-
-    def get_demos(self, sentence, em1, em2):
-        """Return ordered list of demo dicts for a single test instance."""
-        demos = []
-
-        # Golden demos via FAISS (or random fallback for non-English)
-        if self.k_golden > 0:
-            if self.gold_vectorizer and self.gold_index:
-                qvec = self.gold_vectorizer.transform([sentence]).toarray().astype(np.float32)
-                faiss.normalize_L2(qvec)
-                _, indices = self.gold_index.search(qvec, self.k_golden)
-                demos.extend([GOLDEN_EN_DEMOS[idx] for idx in indices[0] if idx >= 0])
-            else:
-                demos.extend(random.sample(GOLDEN_EN_DEMOS, min(self.k_golden, len(GOLDEN_EN_DEMOS))))
-
-        # Lang demos via FAISS
-        if self.lang_vectorizer and self.lang_index and self.k_faiss_fetch > 0:
-            qvec = self.lang_vectorizer.transform([sentence]).toarray().astype(np.float32)
-            faiss.normalize_L2(qvec)
-            _, indices = self.lang_index.search(qvec, self.k_faiss_fetch)
-            raw_candidates = [self.lang_demos[idx] for idx in indices[0] if idx >= 0]
-            balanced = select_balanced_demos(raw_candidates, self.k_faiss)
-            demos.extend(reversed(balanced))
-
-        return demos
+    def retrieve(self, query_sent, k=10):
+        q_vec = self.vectorizer.transform([query_sent])
+        scores = (self.tfidf_matrix @ q_vec.T).toarray().ravel()
+        top_idx = np.argsort(scores)[::-1][:k]
+        return [self.demos[i] for i in top_idx]
 
     def build_prompt(self, sentence, em1, em2):
-        """Return full chat messages list for a test instance."""
-        demos = self.get_demos(sentence, em1, em2)
+        retrieved = self.retrieve(sentence, k=self.num_demos - self.golden_demos)
+        golden = random.sample(GOLDEN_EN_DEMOS, min(self.golden_demos, len(GOLDEN_EN_DEMOS)))
+        all_demos = golden + retrieved
+
         messages = [{"role": "system", "content": SYSTEM_PROMPT}]
-        for demo in demos:
-            user_msg = f'Sentence: "{demo["sentence"]}"\nEntity A: {demo["em1"]}\nEntity B: {demo["em2"]}'
-            messages.append({"role": "user", "content": user_msg})
-            messages.append({"role": "assistant", "content": demo["label"]})
-        test_msg = f'Sentence: "{sentence}"\nEntity A: {em1}\nEntity B: {em2}'
-        messages.append({"role": "user", "content": test_msg})
+        for d in all_demos:
+            en_label = d.get("en_label", d.get("label", "NA"))
+            simple = LABEL_MAP.get(en_label, "NA")
+            if simple not in LABEL_MAP_INV:
+                simple = "NA"
+            messages.append({"role": "user", "content": _format_query(d["sentence"], d["em1"], d["em2"])})
+            messages.append({"role": "assistant", "content": _format_answer(simple, d["em1"], d["em2"])})
+
+        messages.append({"role": "user", "content": _format_query(sentence, em1, em2)})
         return messages
 
     def free_index(self):
-        """Free FAISS memory before loading the LLM."""
-        del self.lang_dense, self.lang_index, self.lang_vectorizer
-        del self.gold_dense, self.gold_index, self.gold_vectorizer
-        self.lang_dense = self.lang_index = self.lang_vectorizer = None
-        self.gold_dense = self.gold_index = self.gold_vectorizer = None
-        import gc
-        gc.collect()
-
-
-# ─── Standalone CLI ───
-if __name__ == "__main__":
-    import argparse
-
-    parser = argparse.ArgumentParser(description="Inspect ICL demos for a query")
-    parser.add_argument("lang", choices=["en", "hi", "kn", "or", "tcy"])
-    parser.add_argument("--query", type=str, required=True, help="Test sentence")
-    parser.add_argument("--em1", type=str, required=True)
-    parser.add_argument("--em2", type=str, required=True)
-    parser.add_argument("--data_dir", type=str, default="sft_dataset")
-    parser.add_argument("--en_data_dir", type=str, default="en_sft_dataset")
-    parser.add_argument("--num_demos", type=int, default=10)
-    parser.add_argument("--golden_demos", type=int, default=4)
-    args = parser.parse_args()
-
-    engine = DemoEngine(
-        lang=args.lang,
-        data_dir=args.data_dir,
-        en_data_dir=args.en_data_dir,
-        num_demos=args.num_demos,
-        golden_demos=args.golden_demos,
-    )
-
-    demos = engine.get_demos(args.query, args.em1, args.em2)
-    prompt = engine.build_prompt(args.query, args.em1, args.em2)
-
-    print(f"\n{'='*70}")
-    print(f"Query: {args.query}")
-    print(f"em1={args.em1}  em2={args.em2}")
-    print(f"{'='*70}")
-
-    print(f"\n── Demos ({len(demos)}) ──")
-    for i, d in enumerate(demos):
-        source = "golden" if d in GOLDEN_EN_DEMOS else "faiss"
-        print(f"\n  [{i+1}] ({source}) label: {d['label']}")
-        print(f"      sent:  {d['sentence']}")
-        print(f"      em1={d['em1']}  em2={d['em2']}")
-
-    print(f"\n── Full Prompt ({len(prompt)} messages) ──")
-    for msg in prompt:
-        role = msg["role"].upper()
-        print(f"\n  [{role}]")
-        print(f"    {msg['content']}")
+        del self.tfidf_matrix
+        del self.vectorizer
+        del self.sentences

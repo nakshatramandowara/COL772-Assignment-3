@@ -1,11 +1,12 @@
 """
 Task 3: In-Context Learning for Cross-Lingual Relation Extraction
-Uses Llama-3.1-8B-Instruct via vLLM or HF Transformers.
-Demo selection and prompt logic imported from demos.py.
+Uses Llama-3.1-8B-Instruct via vLLM.
+Grounded output format: A="X" B="Y" → LABEL, parsed by enforce_label.
 """
 
 import os
 os.environ["VLLM_ATTENTION_BACKEND"] = "TORCH_SDPA"
+os.environ["CUDA_VISIBLE_DEVICES"] = os.environ.get("CUDA_VISIBLE_DEVICES", "0,1")
 import sys
 sys.modules["flashinfer"] = None
 sys.modules["flashinfer.decode"] = None
@@ -25,7 +26,6 @@ from demos import (
 )
 
 
-# ─── Inference ───
 def run_vllm(all_prompts, model_name, tensor_parallel):
     from vllm import LLM, SamplingParams
 
@@ -47,60 +47,17 @@ def run_vllm(all_prompts, model_name, tensor_parallel):
         )
         formatted_prompts.append(text)
 
-    try:
-        from vllm.sampling_params import GuidedDecodingParams
-        guided = GuidedDecodingParams(choice=SIMPLE_LABELS)
-        sampling_params = SamplingParams(
-            temperature=0.0,
-            max_tokens=20,
-            guided_decoding=guided,
-        )
-        print("Using constrained decoding (GuidedDecodingParams).")
-    except ImportError:
-        print("WARNING: GuidedDecodingParams not available. Falling back to unconstrained.")
-        sampling_params = SamplingParams(
-            temperature=0.0,
-            max_tokens=20,
-            stop=["\n", "<|eot_id|>"],
-        )
+    # Grounded output is free-form, so no constrained decoding
+    sampling_params = SamplingParams(
+        temperature=0.0,
+        max_tokens=50,
+        stop=["\n", "<|eot_id|>"],
+    )
 
     print("Running inference...")
     outputs = llm.generate(formatted_prompts, sampling_params)
     print("Inference complete.")
     return [o.outputs[0].text for o in outputs]
-
-
-def run_hf(all_prompts, model_name):
-    import torch
-    from transformers import AutoModelForCausalLM, AutoTokenizer
-
-    print("Loading model via HF Transformers...")
-    tokenizer = AutoTokenizer.from_pretrained(model_name)
-    model = AutoModelForCausalLM.from_pretrained(
-        model_name, torch_dtype=torch.float16, device_map="auto"
-    )
-    if tokenizer.pad_token is None:
-        tokenizer.pad_token = tokenizer.eos_token
-    model.eval()
-
-    results = []
-    for messages in tqdm(all_prompts, desc="Running inference"):
-        text = tokenizer.apply_chat_template(
-            messages, tokenize=False, add_generation_prompt=True
-        )
-        inputs = tokenizer(text, return_tensors="pt").to(model.device)
-        with torch.no_grad():
-            out = model.generate(
-                **inputs, max_new_tokens=20, do_sample=False,
-                temperature=None, top_p=None,
-            )
-        generated = tokenizer.decode(
-            out[0][inputs.input_ids.shape[1]:], skip_special_tokens=True
-        )
-        results.append(generated)
-
-    print("Inference complete.")
-    return results
 
 
 if __name__ == '__main__':
@@ -114,20 +71,19 @@ if __name__ == '__main__':
     parser.add_argument("--tensor_parallel", type=int, default=2)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--model_name", type=str, default="meta-llama/Meta-Llama-3.1-8B-Instruct")
-    parser.add_argument("--backend", type=str, default="vllm", choices=["vllm", "hf"])
-    parser.add_argument("--max_test_samples", type=int, default=200, help="Max number of test samples to process")
+    parser.add_argument("--max_test_samples", type=int, default=300)
     args = parser.parse_args()
 
     if not os.path.exists(args.test_file):
         raise FileNotFoundError(f"Test file not found: {args.test_file}")
 
-    # ─── Label Maps ───
+    # Label map: english ontology → target lang label
     if args.lang == "en":
         en_to_lang = {}
     else:
         en_to_lang = load_label_map(os.path.join(args.data_dir, LANG_MAP_FILES[args.lang]))
 
-    # ─── Demo Engine (loads Llama embeddings, builds FAISS) ───
+    # Build demo engine
     engine = DemoEngine(
         lang=args.lang,
         data_dir=args.data_dir,
@@ -135,36 +91,31 @@ if __name__ == '__main__':
         golden_demos=args.golden_demos,
     )
 
-    # ─── Load Test Data ───
+    # Load test data
     print(f"Loading test data from {args.test_file}...")
     test_data = load_jsonl(args.test_file)[:args.max_test_samples]
     print(f"Test sentences: {len(test_data)}")
 
-    # ─── Build All Prompts ───
+    # Build prompts
     print("Building prompts...")
     all_prompts = []
     prompt_map = []
-
     for sent_idx, entry in enumerate(test_data):
         for mention_idx, rm in enumerate(entry.get("relationMentions", [])):
             messages = engine.build_prompt(entry["sentText"], rm["em1Text"], rm["em2Text"])
             all_prompts.append(messages)
             prompt_map.append((sent_idx, mention_idx))
-
     print(f"Total prompts: {len(all_prompts)}")
 
-    # ─── Free embedder + FAISS memory before loading LLM ───
+    # Free retrieval memory
     engine.free_index()
     del engine
     gc.collect()
 
-    # ─── Inference ───
-    if args.backend == "vllm":
-        raw_outputs = run_vllm(all_prompts, args.model_name, args.tensor_parallel)
-    else:
-        raw_outputs = run_hf(all_prompts, args.model_name)
+    # Inference
+    raw_outputs = run_vllm(all_prompts, args.model_name, args.tensor_parallel)
 
-    # ─── Collect Predictions ───
+    # Map predictions
     predictions = {}
     for (sent_idx, mention_idx), raw_text in zip(prompt_map, raw_outputs):
         en_label = enforce_label(raw_text)
@@ -176,14 +127,11 @@ if __name__ == '__main__':
         else:
             final_label = "NA"
 
-        if sent_idx not in predictions:
-            predictions[sent_idx] = {}
-        predictions[sent_idx][mention_idx] = final_label
+        predictions.setdefault(sent_idx, {})[mention_idx] = final_label
 
-    # ─── Write Output ───
+    # Write output
     os.makedirs(args.output_dir, exist_ok=True)
     output_path = os.path.join(args.output_dir, f"output_{args.lang}.jsonl")
-
     with open(output_path, "w", encoding="utf-8") as f:
         for sent_idx, entry in enumerate(test_data):
             out_entry = {
