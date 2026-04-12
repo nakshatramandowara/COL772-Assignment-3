@@ -40,7 +40,7 @@ def load_jsonl2(path):
 def strip_accents(s):
     return "".join(c for c in unicodedata.normalize("NFKD", s) if not unicodedata.combining(c))
 
-def add_entity_markers(data_point, index,e1_markers=[], e2_markers=[],suffix=None):
+def add_entity_markers(data_point, index,e1_markers=None, e2_markers=None,suffix=None):
     text = data_point["sentText"]
     e1 = data_point["relationMentions"][index]["em1Text"]
     e2 = data_point["relationMentions"][index]["em2Text"]

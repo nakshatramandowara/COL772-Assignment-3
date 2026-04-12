@@ -5,7 +5,7 @@ from torch.optim import AdamW
 from torch.optim.lr_scheduler import CosineAnnealingLR
 from accelerate import Accelerator
 from sklearn.metrics import f1_score, classification_report
-from util import REDataset, QwenClassifier,load_jsonl2
+from util import REDataset, QwenClassifier
 import torch
 import argparse
 import torch.nn.functional as F
@@ -14,7 +14,7 @@ import os
 import time
 import random
 
-from common import add_entity_markers, load_label_map, split_data
+from common import load_jsonl2, load_label_map, split_data
 
 if __name__ == '__main__':
     # ─── Config ───
@@ -47,7 +47,7 @@ if __name__ == '__main__':
     accelerator.print(f"Effective batch size: {args.batch_size * accelerator.num_processes * args.accumulation_steps}")
     accelerator.print(f"Epochs: {args.num_epochs}")
     accelerator.print(f"LR: lora={args.lora_lr}, embed={args.embed_lr}, cls={args.cls_lr}")
-    accelerator.print(f"LoRA: {args.lora_layers} layers, targets={args.lora_targets}")
+    accelerator.print(f"LoRA: {args.lora_layers} layers")
     accelerator.print(f"Head: {args.head_type}")
 
 

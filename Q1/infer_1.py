@@ -19,7 +19,6 @@ if __name__ == "__main__":
     parser.add_argument("--output_dir", type=str, default="output/baseline/")
     parser.add_argument("--checkpoint", type=str, default="output/baseline/")
     parser.add_argument("--batch_size", type=int, default=32)
-    parser.add_argument("--data_dir", type=str, default="sft_dataset")
     args = parser.parse_args()
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -47,7 +46,7 @@ if __name__ == "__main__":
     all_inputs = []
     for sent_idx, entry in enumerate(test_data):
         for mention_idx in range(len(entry.get("relationMentions", []))):
-            text = add_entity_markers(entry, mention_idx)
+            text = add_entity_markers(entry, mention_idx,e1_markers=["[EM1]", "[/EM1]"], e2_markers=["[EM2]", "[/EM2]"], suffix="<end_of_text>")
             all_inputs.append((sent_idx, mention_idx, text))
     print(f"Total relation mentions: {len(all_inputs)}")
 
