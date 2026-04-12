@@ -73,7 +73,7 @@ LABEL_TEMPLATES = {
     "/people/person/place_lived":                         "{s} is a person whose residence was in {o}",
     "/location/administrative_division/country":          "{s} is a location contained in country {o}",
     "/location/country/administrative_divisions":         "{s} is a nation containing {o}",
-    "/business/person/company":                           "{s} is a person working at {o}",
+    "/business/person/company":                           "{s} is a person who works for {o}",
     "/location/neighborhood/neighborhood_of":             "{s} is a neighborhood in {o}",
     "/people/person/place_of_birth":                      "{s} is a person whose birth was in {o}",
     "/people/deceased_person/place_of_death":             "{s} is a person whose death was in {o}",
