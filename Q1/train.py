@@ -26,7 +26,7 @@ if __name__ == '__main__':
     parser.add_argument("--kannada_max_length", type=int, default=512)
     parser.add_argument("--batch_size", type=int, default=15)
     parser.add_argument("--num_epochs", type=int, default=5)
-    parser.add_argument("--label2id_path", type=str, default="Q1/label2id.json")
+    parser.add_argument("--label2id_path", type=str, default="label2id.json")
     parser.add_argument("--output_path", type=str, default="output_q1")
     parser.add_argument("--accumulation_steps", type=int, default=2)
     parser.add_argument("--lora_lr", type=float, default=1e-4)

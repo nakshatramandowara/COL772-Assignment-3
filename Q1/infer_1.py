@@ -14,13 +14,14 @@ MAX_LENGTHS = {"en": 156, "hi": 400, "kn": 512, "or": 512, "tcy": 512}
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("lang", type=str, choices=["en", "hi", "kn", "or", "tcy"])
-    parser.add_argument("--test_file", type=str, required=True)
-    parser.add_argument("--output_dir", type=str, default="output/baseline/")
-    parser.add_argument("--checkpoint", type=str, default="output/baseline/")
+    parser.add_argument("--lang", type=str, choices=["en", "hi", "kn", "or", "tcy"])
+    parser.add_argument("--test_path", type=str, required=True)
+    parser.add_argument("--output_path", type=str, default="output/baseline/")
+    parser.add_argument("--checkpoint", type=str, default=None)
     parser.add_argument("--batch_size", type=int, default=32)
     args = parser.parse_args()
-
+    if(args.checkpoint is None):
+        args.checkpoint=args.output_dir
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
     # Load model
