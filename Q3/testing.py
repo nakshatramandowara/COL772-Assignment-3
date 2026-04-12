@@ -25,6 +25,14 @@ TEST_EXAMPLES = [
       "em1": "Bob Dole",
       "em2": "Kansas",
       "label": "/people/person/place_lived"},
+    {"sentence": "Should Turkey face eastward , toward its Muslim neighbors , or westward , toward Europe ?",
+     "em1": "Europe",
+     "em2": "Turkey",
+     "label": "/location/location/contains"},
+     {"sentence": "Some have called for a memorial to the lynched youth to join the many other shrines here in Waco , a city of 113,000 neighboring President Bush 's ranch in Crawford , and home to Baylor University , founded in 1845 , the first institution of higher learning in Texas and the largest Baptist university in the world .",
+      "em1": "Texas",
+      "em2": "Waco",
+      "label": "/location/location/contains"}
 ]
 
 

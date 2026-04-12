@@ -52,6 +52,8 @@ def postprocess_label(en_label, em1, em2):
     # nationality → place_lived if object isn't a country
     if en_label == "/people/person/nationality" and em2 not in COUNTRIES:
         return "/people/person/place_lived"
+    if en_label == "/location/administrative_division/country" and em2 not in COUNTRIES:
+        return "/location/neighborhood/neighborhood_of"
     return en_label
 
 import os
