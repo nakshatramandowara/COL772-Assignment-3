@@ -24,7 +24,7 @@ args = parser.parse_args()
 if args.map_path:
     LANG_LABEL_MAP = json.load(open(args.map_path))
 else:
-    if(args.lang =="hi" or args.lang=="kn"):
+    if(args.lang != "en"):
         LANG_LABEL_MAP = json.load(open(f"sft_dataset/{args.lang}_map.json"))
     else:
         LANG_LABEL_MAP = {}
