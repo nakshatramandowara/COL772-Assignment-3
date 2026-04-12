@@ -66,38 +66,38 @@ LANG_TRAIN_FILES = {
 }
 
 LABEL_DESC_BLOCK = """Location relations:
-- "X is a location containing Y"
-- "X is a nation with capital Y" (X must be a nation, Y is its capital city)
-- "X is a nation with subdivision Y" (X must be a nation, Y is a subdivision in X)
-- "X is a location in country Y" (X is a city/state/province/region, Y must be a country)
-- "X is a neighborhood in Y" (X is a neighborhood, Y is the city/area)
-- "X is a location hosting team Y" (X is a city/region, Y is a team)
+- "[SUB] is a location containing [OBJ]"
+- "[SUB] is a nation with capital [OBJ]" ([SUB] must be a nation)
+- "[SUB] is a nation with subdivision [OBJ]" ([SUB] must be a nation)
+- "[SUB] is a location in country [OBJ]" ([OBJ] must be a country)
+- "[SUB] is a neighborhood in [OBJ]"
+- "[SUB] is a location hosting team [OBJ]"
 
 People relations:
-- "X is a person with nationality Y" (Y MUST be a nation/country, not a city/region)
-- "X is a person who lived in Y"
-- "X is a person who died in Y"
-- "X is a person who was born in Y"
-- "X is a person with child Y"
-- "X is a person with profession Y"
-- "X is a person with religion Y"
-- "X is a person with ethnicity Y"
-- "X is a person working at Y"
+- "[SUB] is a person with nationality [OBJ]" ([OBJ] MUST be a nation/country)
+- "[SUB] is a person who lived in [OBJ]"
+- "[SUB] is a person who died in [OBJ]"
+- "[SUB] is a person who was born in [OBJ]"
+- "[SUB] is a person with child [OBJ]"
+- "[SUB] is a person with profession [OBJ]"
+- "[SUB] is a person with religion [OBJ]"
+- "[SUB] is a person with ethnicity [OBJ]"
+- "[SUB] is a person working at [OBJ]"
 
 Business relations:
-- "X is a company founded by Y"
-- "X is a company founded in Y"
-- "X is a company with investor Y" (Y is a person that invests in company X)
-- "X is an investor in Y"
-- "X is a company with advisor Y"
-- "X is a company in industry Y"
+- "[SUB] is a company founded by [OBJ]"
+- "[SUB] is a company founded in [OBJ]"
+- "[SUB] is a company with investor [OBJ]"
+- "[SUB] is an investor in [OBJ]"
+- "[SUB] is a company with advisor [OBJ]"
+- "[SUB] is a company in industry [OBJ]"
 
 Sports relations:
-- "X is a team playing in Y"
+- "[SUB] is a team playing in [OBJ]"
 
 Ethnicity relations:
-- "X is an ethnicity of person Y" (X is an ethnicity, Y is a person)
-- "X is an ethnicity found in Y" (X is an ethnicity, Y is a region)
+- "[SUB] is an ethnicity of person [OBJ]"
+- "[SUB] is an ethnicity found in [OBJ]"
 """
 
 SYSTEM_PROMPT = f"""You are a highly precise relation extraction system.
@@ -105,9 +105,9 @@ Given a sentence with two marked entities — [SUB]...[/SUB] for Subject and [OB
 
 IMPORTANT: The relation is DIRECTIONAL — always from Subject to Object. Pay close attention to the markers.
 
-Below are the valid relation patterns, where X = Subject entity name and Y = Object entity name:
+Below is the relation label handbook with descriptions and examples. Use it to guide your output.:
 {LABEL_DESC_BLOCK}
-In your output, replace X with the Subject's name and Y with the Object's name.
+In your output, replace [SUB] with the Subject's name and [OBJ] with the Object's name.
 Example: Subject="USA", Object="Texas" → "USA is a location containing Texas"
 Example: Subject="Texas", Object="USA" → "Texas is a location in country USA"
 Example: Subject="France", Object="Paris" → "France is a nation with capital Paris"
