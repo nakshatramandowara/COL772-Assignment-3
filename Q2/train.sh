@@ -1,1 +1,2 @@
-# This script should run the training and save checkpoints in the output/ dir
+# This script should run the training and save checkpoints in the output/ dirp
+

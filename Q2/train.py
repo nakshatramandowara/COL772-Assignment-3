@@ -42,32 +42,7 @@ LABEL_TO_SHORT = {
         "/sports/sports_team_location/teams":                 "CITY_HOSTS_TEAM",
         "/sports/sports_team/location":                       "TEAM_PLAYS_IN",
     }
-    # LABEL_TO_SHORT = {
-    #     "/location/location/contains": "A_contains_B",
-    #     "/people/person/nationality": "A_citizen_of_B",
-    #     "/location/country/capital": "A_capital_is_B",
-    #     "/people/person/place_lived": "A_lived_in_B",
-    #     "/location/administrative_division/country": "A_division_of_B",
-    #     "/location/country/administrative_divisions": "A_has_division_B",
-    #     "/business/person/company": "A_works_at_B",
-    #     "/location/neighborhood/neighborhood_of": "A_neighborhood_of_B",
-    #     "/people/person/place_of_birth": "A_born_in_B",
-    #     "/people/deceased_person/place_of_death": "A_died_in_B",
-    #     "/business/company/founders": "A_founded_by_B",
-    #     "/people/person/children": "A_parent_of_B",
-    #     "/business/company/place_founded": "A_founded_in_B",
-    #     "/business/company_shareholder/major_shareholder_of": "A_invests_in_B",
-    #     "/business/company/major_shareholders": "A_investor_is_B",
-    #     "/sports/sports_team_location/teams": "A_hosts_team_B",
-    #     "/sports/sports_team/location": "A_plays_in_B",
-    #     "/people/person/religion": "A_religion_B",
-    #     "/people/ethnicity/geographic_distribution": "A_ethnicity_in_B",
-    #     "/business/company/advisors": "A_advisor_is_B",
-    #     "/people/person/ethnicity": "A_ethnicity_B",
-    #     "/people/ethnicity/people": "A_ethnicity_of_B",
-    #     "/people/person/profession": "A_profession_B",
-    #     "/business/company/industry": "A_industry_B",
-    # }
+  
 SHORT_TO_LABEL = {v: k for k, v in LABEL_TO_SHORT.items()}
 
 if __name__ == '__main__':
@@ -86,17 +61,17 @@ if __name__ == '__main__':
     parser.add_argument("--re_lora_layers", type=int, default=14)
     parser.add_argument("--re_accumulation_steps", type=int, default=1)
     parser.add_argument("--re_label_smoothing", type=float, default=0.1)
-    parser.add_argument("--output_path", type=str, default="output_q2")
+    parser.add_argument("--output_path", type=str, default="output")
     parser.add_argument("--run_name", type=str, default="task2")
     args = parser.parse_args()
 
     # Per-language configs: (batch_size, max_length, train_path, map_path, val_ratio)
     LANG_CONFIG = {
-        "en":  {"bs": 10, "ml": 192, "train": "en_sft_dataset/train.jsonl", "val": "en_sft_dataset/valid.jsonl", "map": None, "val_ratio": None},
-        "hi":  {"bs": 5, "ml": 448, "train": "sft_dataset/hi_train.jsonl",   "val_ratio": 0.2},
-        "kn":  {"bs": 5,  "ml": 532, "train": "sft_dataset/kn_train.jsonl",   "val_ratio": 0.2},
-        "or":  {"bs": 5,  "ml": 552, "train": "sft_dataset/or_train.jsonl",  "val_ratio": 0.2},
-        "tcy": {"bs": 5,  "ml": 512, "train": "sft_dataset/tcy_val.jsonl", "val_ratio": 0.2},
+        "en":  {"bs": 10, "ml": 192, "train": "../en_sft_dataset/train.jsonl", "val": "en_sft_dataset/valid.jsonl", "map": None, "val_ratio": None},
+        "hi":  {"bs": 5, "ml": 448, "train": "../sft_dataset/hi_train.jsonl",   "val_ratio": 0.2},
+        "kn":  {"bs": 5,  "ml": 532, "train": "../sft_dataset/kn_train.jsonl",   "val_ratio": 0.2},
+        "or":  {"bs": 5,  "ml": 552, "train": "../sft_dataset/or_train.jsonl",  "val_ratio": 0.2},
+        "tcy": {"bs": 5,  "ml": 512, "train": "../sft_dataset/tcy_val.jsonl", "val_ratio": 0.2},
     }
     
 

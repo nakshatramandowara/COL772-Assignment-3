@@ -42,7 +42,7 @@ TEST_EXAMPLES = [
        "em2": "China",
        "label": "/location/administrative_division/country"},
       {"sentence": "What China might do with all its U.S. T-bills in the event of a clash over Taiwan is a total wild card that we have put in Beijing 's hands .",
-       "em1": "Beijing",
+       "em1": "Taiwan",
        "em2": "China",
        "label": "/location/administrative_division/country"},
        {"sentence": "Jason Rhoades , the Los Angeles sculptor who garnered international renown for his audacious , wildly diversified , morally provocative installations , died suddenly on Tuesday after being taken ill at his home .",
