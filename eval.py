@@ -63,7 +63,7 @@ def evaluate_files(pred_file, ref_file, n_print=8, n_worst_examples=10, target_c
 
     try:
         pred_entries = load_jsonl2(pred_file)
-        ref_entries = load_jsonl2(ref_file)
+        ref_entries = load_jsonl2(ref_file)[999:]
 
         for line_idx, (pred_data, ref_data) in enumerate(zip(pred_entries, ref_entries), 1):
             true_rels = normalize_entities(ref_data)
