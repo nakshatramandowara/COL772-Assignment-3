@@ -160,9 +160,9 @@ Below is the relation label handbook with descriptions and examples. Use it to g
 {LABEL_DESC_BLOCK}
 In your output, replace [SUB] with the Subject's name and [OBJ] with the Object's name.
 Example: Subject="USA", Object="Texas" → "USA is a location containing Texas"
-Example: Subject="Texas", Object="USA" → "Texas is a location in country USA"
+Example: Subject="Texas", Object="USA" → "Texas is a location contained in country USA"
 Example: Subject="France", Object="Paris" → "France is a nation with capital Paris"
-Example: Subject="Paris", Object="France" → "Paris is a location in country France"
+Example: Subject="Paris", Object="France" → "Paris is a location contained in country France"
 Example: Subject ="Modi", Object = "India" → "Modi is a person with nationality India"
 Example: Subject ="Modi", Object = "Gujarat" → "Modi is a person who lived in Gujarat" 
 
