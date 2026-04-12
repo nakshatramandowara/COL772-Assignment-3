@@ -125,7 +125,7 @@ if __name__ == '__main__':
                 for k, t in LABEL_TEMPLATES.items()
             })
 
-            prompt_map.append((sent_idx, mention_idx),em1, em2)
+            prompt_map.append((sent_idx, mention_idx, em1, em2))
     print(f"Total prompts: {len(all_prompts)}")
 
     # Free retrieval memory
@@ -138,7 +138,7 @@ if __name__ == '__main__':
 
     # Map predictions — direct lookup, no fuzzy matching needed
     predictions = {}
-    for (sent_idx, mention_idx), raw_text, choice_map in zip(prompt_map, raw_outputs, all_choice_maps):
+    for (sent_idx, mention_idx, em1, em2), raw_text, choice_map in zip(prompt_map, raw_outputs, all_choice_maps):
         en_label = choice_map.get(raw_text.strip(), "NA")
         en_label = postprocess_label(en_label, em1, em2)
 
