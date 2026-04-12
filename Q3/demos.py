@@ -1,49 +1,53 @@
 """
 Demo selection and prompt construction for Task 3.
-Natural-language directional labels for constrained decoding.
-Grounded prompt format: entities restated in assistant responses.
+Uses [SUB]/[OBJ] entity markers in sentence text.
+Subject/Object framing for directionality.
+Grounded generation: model outputs labels with actual entity names.
 """
 
 import os
 import json
 import random
+import re
 import numpy as np
 from sklearn.feature_extraction.text import TfidfVectorizer
 import sys
 
-# Adds the parent directory (A) to the search path
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-
 from Q1.util import load_jsonl2
-# ─── Canonical Labels (A_ROLE → B_ROLE encoded in label) ───
-LABEL_MAP = {
-    "/location/location/contains":                       "A contains location B",
-    "/people/person/nationality":                        "A is a citizen of country B",
-    "/location/country/capital":                         "A's capital is location B",
-    "/people/person/place_lived":                        "A lived in location B",
-    "/location/administrative_division/country":         "A is city/state/province of B",
-    "/location/country/administrative_divisions":        "A has subdivision B",
-    "/business/person/company":                          "A works at company B",
-    "/location/neighborhood/neighborhood_of":            "A is a neighborhood in B",
-    "/people/person/place_of_birth":                     "A was born in location B",
-    "/people/deceased_person/place_of_death":            "A died in location B",
-    "/business/company/founders":                        "A was founded by person B",
-    "/people/person/children":                           "A is parent of B",
-    "/business/company/place_founded":                   "A was founded in location B",
-    "/business/company_shareholder/major_shareholder_of":"A invests in company B",
-    "/business/company/major_shareholders":              "A has investor B",
-    "/sports/sports_team_location/teams":                "A hosts team B",
-    "/sports/sports_team/location":                      "A plays in location B",
-    "/people/person/religion":                           "A follows religion B",
-    "/people/ethnicity/geographic_distribution":         "A is ethnicity found in location B",
-    "/business/company/advisors":                        "A is a company with advisor B",
-    "/people/person/ethnicity":                          "A has ethnicity B",
-    "/people/ethnicity/people":                          "A is the ethnicity OF person B",
-    "/people/person/profession":                         "A's profession is B",
-    "/business/company/industry":                        "A is in industry B",
+
+# ─── Label Templates (ontology → grounded format string) ───
+# {s} = subject entity name, {o} = object entity name
+LABEL_TEMPLATES = {
+    "/location/location/contains":                        "{s} contains location {o}",
+    "/people/person/nationality":                         "{s} is a citizen of country {o}",
+    "/location/country/capital":                          "{s}'s capital is {o}",
+    "/people/person/place_lived":                         "{s} lived in {o}",
+    "/location/administrative_division/country":          "{s} is city/state/province of {o}",
+    "/location/country/administrative_divisions":         "{s} has subdivision {o}",
+    "/business/person/company":                           "{s} works at {o}",
+    "/location/neighborhood/neighborhood_of":             "{s} is a neighborhood in {o}",
+    "/people/person/place_of_birth":                      "{s} was born in {o}",
+    "/people/deceased_person/place_of_death":             "{s} died in {o}",
+    "/business/company/founders":                         "{s} was founded by {o}",
+    "/people/person/children":                            "{s} is parent of {o}",
+    "/business/company/place_founded":                    "{s} was founded in {o}",
+    "/business/company_shareholder/major_shareholder_of": "{s} invests in {o}",
+    "/business/company/major_shareholders":               "{s} has investor {o}",
+    "/sports/sports_team_location/teams":                 "{s} hosts team {o}",
+    "/sports/sports_team/location":                       "{s} plays in {o}",
+    "/people/person/religion":                            "{s} follows religion {o}",
+    "/people/ethnicity/geographic_distribution":          "{s} is ethnicity found in {o}",
+    "/business/company/advisors":                         "{s} has advisor {o}",
+    "/people/person/ethnicity":                           "{s} has ethnicity {o}",
+    "/people/ethnicity/people":                           "{s} is the ethnicity of {o}",
+    "/people/person/profession":                          "{s}'s profession is {o}",
+    "/business/company/industry":                         "{s} is in industry {o}",
 }
-LABEL_MAP_INV = {v: k for k, v in LABEL_MAP.items()}
-SIMPLE_LABELS = list(LABEL_MAP_INV.keys())
+
+# Generic X/Y versions for the label handbook in system prompt
+LABEL_MAP_XY = {k: v.format(s="X", o="Y") for k, v in LABEL_TEMPLATES.items()}
+LABEL_MAP_XY_INV = {v: k for k, v in LABEL_MAP_XY.items()}
 
 # ─── Lang map files ───
 LANG_MAP_FILES = {
@@ -61,54 +65,58 @@ LANG_TRAIN_FILES = {
 }
 
 LABEL_DESC_BLOCK = """Location relations:
-- "A contains location B"
-- "Country A has capital B" (A must be a country, B is its capital city)
-- "A is city/state/province of country B" (A is a city/state/province/region, B must be a country)
-- "A has subdivision B" (A must be a country, B is a city/state/province/region in A)
-- "A is a neighborhood in B" (A is a neighborhood, B is the city/area)
+- "X contains location Y"
+- "X's capital is Y" (X must be a country, Y is its capital city)
+- "X is city/state/province of Y" (X is a subdivision, Y must be a country)
+- "X has subdivision Y" (X must be a country, Y is a subdivision in X)
+- "X is a neighborhood in Y" (X is a neighborhood, Y is the city/area)
 
 People relations:
-- "A is a citizen of nation B" (B MUST be a nation/country not a city/region)
-- "A lived in location B"
-- "A was born in location B"
-- "A died in location B"
-- "A is parent of B"
-- "A's profession is B"
-- "A follows religion B"
+- "X is a citizen of country Y" (Y MUST be a nation/country, not a city/region)
+- "X lived in Y"
+- "X was born in Y"
+- "X died in Y"
+- "X is parent of Y"
+- "X's profession is Y"
+- "X follows religion Y"
 
 Business relations:
-- "A works at company B"
-- "A was founded by person B"
-- "A was founded in location B"
-- "A has investor B" (B is a person that invests in company A)
-- "A is investor in company B"
-- "A is a company with advisor B"
-- "A is in industry B"
+- "X works at Y"
+- "X was founded by Y"
+- "X was founded in Y"
+- "X has investor Y" (Y is a person that invests in company X)
+- "X invests in Y"
+- "X has advisor Y"
+- "X is in industry Y"
 
 Sports relations:
-- "A hosts team B" (A is a city/region, B is a team)
-- "A plays in location B"
+- "X hosts team Y" (X is a city/region, Y is a team)
+- "X plays in Y"
 
 Ethnicity relations:
-- "A has ethnicity B" (A is a person, B is an ethnicity)
-- "A is the ethnicity OF person B" (A is an ethnicity, B is a person)
-- "A is ethnicity found in location B" (A is an ethnicity, B is a region)
+- "X has ethnicity Y" (X is a person, Y is an ethnicity)
+- "X is the ethnicity of Y" (X is an ethnicity, Y is a person)
+- "X is ethnicity found in Y" (X is an ethnicity, Y is a region)
 """
+
 SYSTEM_PROMPT = f"""You are a highly precise relation extraction system.
-Given a sentence with two entities, output the relation from Entity A to Entity B.
+Given a sentence with two marked entities — [SUB]...[/SUB] for Subject and [OBJ]...[/OBJ] for Object — output the relation using the actual entity names.
 
-IMPORTANT: The relation is DIRECTIONAL — always from A to B. Pay close attention to which entity is A and which is B.
-Example: If A="USA", B="Texas" → "A contains location B"
-Example: If A="Texas", B="USA" → "A is city/region/province/state of country B"
-Example: If A="Paris", B="France" → "A is city/region/province/state of country B"
-Example: If A="France", B="Paris" → "A's capital is location B
-Valid labels:
+IMPORTANT: The relation is DIRECTIONAL — always from Subject to Object. Pay close attention to the markers.
+
+Below are the valid relation patterns, where X = Subject entity name and Y = Object entity name:
 {LABEL_DESC_BLOCK}
+In your output, replace X with the Subject's name and Y with the Object's name.
+Example: Subject="USA", Object="Texas" → "USA contains location Texas"
+Example: Subject="Texas", Object="USA" → "Texas is city/state/province of USA"
+Example: Subject="France", Object="Paris" → "France's capital is Paris"
+Example: Subject="Paris", Object="France" → "Paris is city/state/province of France"
 
-Output ONLY one valid label exactly as written above.
 SPECIFICITY: When multiple relations could apply, choose the most specific one.
-Example: A="China", B="Beijing" → "A's capital is location B" (more specific than "A contains location B")
-Reply format: Output ONLY the relation label, nothing else."""
+Example: Subject="China", Object="Beijing" → "China's capital is Beijing" (more specific than "China contains location Beijing")
+
+Output ONLY the relation with actual entity names, nothing else."""
+
 # ─── Golden demos ───
 GOLDEN_EN_DEMOS = [
     {
@@ -117,10 +125,10 @@ GOLDEN_EN_DEMOS = [
         "label": "/location/country/administrative_divisions",
     },
     {
-    "sentence": "Paris has long been considered the cultural heart of France.",
-    "em1": "Paris", "em2": "France",
-    "label": "/location/administrative_division/country",
-},
+        "sentence": "Paris has long been considered the cultural heart of France.",
+        "em1": "Paris", "em2": "France",
+        "label": "/location/administrative_division/country",
+    },
     {
         "sentence": "The agricultural subsidies were criticized across Bavaria, a conservative state in southern Germany.",
         "em1": "Bavaria", "em2": "Germany",
@@ -196,34 +204,95 @@ def load_jsonl(path):
     return results
 
 
-def load_label_map(path):
-    """Returns {english_ontology_label: lang_label}"""
-    raw = json.load(open(path, encoding="utf-8"))
-    first_key = next(iter(raw))
-    if first_key.startswith("/"):
-        return raw
-    return {v: k for k, v in raw.items()}
+def _mark_sentence(sentence, em1, em2):
+    """Insert [SUB]/[OBJ] markers around entity mentions in the sentence.
+    Handles overlapping entities (one contains the other) by marking the longer one first.
+    """
+    marked = sentence
+    # If one entity is a substring of the other, mark the longer one first
+    if em1 in em2:
+        marked = marked.replace(em2, f"[OBJ]{em2}[/OBJ]", 1)
+        # Now mark em1 only outside the already-marked span
+        # em1 is inside em2 which is already marked, so find a separate occurrence
+        parts = marked.split(f"[OBJ]{em2}[/OBJ]", 1)
+        if em1 in parts[0]:
+            parts[0] = parts[0].replace(em1, f"[SUB]{em1}[/SUB]", 1)
+            marked = f"[OBJ]{em2}[/OBJ]".join(parts)
+        elif len(parts) > 1 and em1 in parts[1]:
+            parts[1] = parts[1].replace(em1, f"[SUB]{em1}[/SUB]", 1)
+            marked = f"[OBJ]{em2}[/OBJ]".join(parts)
+        else:
+            # em1 only appears inside em2; just mark it there won't work cleanly
+            # Fall back: no em1 marker outside em2
+            pass
+    elif em2 in em1:
+        marked = marked.replace(em1, f"[SUB]{em1}[/SUB]", 1)
+        parts = marked.split(f"[SUB]{em1}[/SUB]", 1)
+        if em2 in parts[0]:
+            parts[0] = parts[0].replace(em2, f"[OBJ]{em2}[/OBJ]", 1)
+            marked = f"[SUB]{em1}[/SUB]".join(parts)
+        elif len(parts) > 1 and em2 in parts[1]:
+            parts[1] = parts[1].replace(em2, f"[OBJ]{em2}[/OBJ]", 1)
+            marked = f"[SUB]{em1}[/SUB]".join(parts)
+    else:
+        # No overlap — order doesn't matter
+        marked = marked.replace(em1, f"[SUB]{em1}[/SUB]", 1)
+        marked = marked.replace(em2, f"[OBJ]{em2}[/OBJ]", 1)
+    return marked
 
 
-def enforce_label(raw_text):
-    """Parse grounded output 'A="X" B="Y" → LABEL' and return ontology label."""
-    text = raw_text.strip()
-    # Extract label after →
-    if "→" in text:
-        text = text.split("→")[-1].strip()
-    elif "->" in text:
-        text = text.split("->")[-1].strip()
-    text = text.strip().strip('"').strip("'").strip()
+def _format_query(sentence, em1, em2):
+    marked = _mark_sentence(sentence, em1, em2)
+    return f'Sentence: {marked}\nSubject: "{em1}" → Object: "{em2}"'
+
+
+def _format_answer(ontology_label, em1, em2):
+    """Grounded answer: actual entity names in the label."""
+    template = LABEL_TEMPLATES.get(ontology_label)
+    if template:
+        return template.format(s=em1, o=em2)
+    # Fallback for unknown labels
+    return f"{em1} NA {em2}"
+
+
+def enforce_label(raw_text, em1, em2):
+    """Match grounded output back to ontology label by trying each template."""
+    text = raw_text.strip().strip('"').strip("'").strip()
+
+    # Try exact match against expanded templates
+    for ont_label, template in LABEL_TEMPLATES.items():
+        expected = template.format(s=em1, o=em2)
+        if text == expected:
+            return ont_label
+
+    # Case-insensitive match
+    text_lower = text.lower()
+    for ont_label, template in LABEL_TEMPLATES.items():
+        expected = template.format(s=em1, o=em2).lower()
+        if text_lower == expected:
+            return ont_label
+
+    # Try matching against generic (Subject/Object) labels
     if text in LABEL_MAP_INV:
         return LABEL_MAP_INV[text]
-    upper = text.upper().replace(" ", "_")
-    if upper in LABEL_MAP_INV:
-        return LABEL_MAP_INV[upper]
-    # Last resort: check if any label is a substring
-    for label in LABEL_MAP_INV:
-        if label in text.upper():
-            return LABEL_MAP_INV[label]
+
+    # Strip entity names and try to match the relation pattern
+    # Replace actual entity names with Subject/Object and try matching
+    text_generic = text.replace(em1, "Subject").replace(em2, "Object")
+    if text_generic in LABEL_MAP_INV:
+        return LABEL_MAP_INV[text_generic]
+
+    # Substring match as last resort
+    for generic_label, ont_label in LABEL_MAP_INV.items():
+        if generic_label.lower() in text_lower:
+            return ont_label
+
     return "NA"
+
+
+def get_guided_choices(em1, em2):
+    """Generate the list of valid grounded labels for constrained decoding."""
+    return [t.format(s=em1, o=em2) for t in LABEL_TEMPLATES.values()]
 
 
 def _flatten_demos(data, label_map=None):
@@ -249,30 +318,6 @@ def _flatten_demos(data, label_map=None):
             })
     return demos
 
-
-def _format_query(sentence, em1, em2):
-    return f'Sentence: {sentence}\nA: "{em1}" → B: "{em2}"'
-
-
-# _format_answer becomes:
-def _format_answer(simple_label, em1, em2):
-    return simple_label
-
-# enforce_label becomes:
-def enforce_label(raw_text):
-    text = raw_text.strip().strip('"').strip("'").strip()
-    # # Handle case where model still outputs A="..." B="..." → LABEL
-    # if "→" in text:
-    #     text = text.split("→")[-1].strip()
-    # elif "->" in text:
-    #     text = text.split("->")[-1].strip()
-    if text in LABEL_MAP_INV:
-        return LABEL_MAP_INV[text]
-    # Last resort: substring match
-    for label in LABEL_MAP_INV:
-        if label.lower() in text.lower():
-            return LABEL_MAP_INV[label]
-    return "NA"
 
 # ─── Demo Engine ───
 class DemoEngine:
@@ -309,11 +354,11 @@ class DemoEngine:
         # English fill
         en_path = os.path.join(data_dir, "en_sft_dataset", "train.jsonl")
         en_data = load_jsonl(en_path)
-        self.demos.extend(_flatten_demos(en_data)[:5000])  # Cap English demos to 5k for efficiency
+        self.demos.extend(_flatten_demos(en_data)[:5000])
 
         print(f"Demo pool: {len(self.demos)} + {len(GOLDEN_EN_DEMOS)} golden (k={num_demos}, golden={golden_demos})")
 
-        # TF-IDF index
+        # TF-IDF index on raw sentences (no markers — keeps index clean)
         self.sentences = [d["sentence"] for d in self.demos]
         self.vectorizer = TfidfVectorizer(
             analyzer="char_wb", ngram_range=(2, 4), max_features=50000
@@ -324,7 +369,7 @@ class DemoEngine:
         q_vec = self.vectorizer.transform([query_sent])
         scores = (self.tfidf_matrix @ q_vec.T).toarray().ravel()
         top_idx = np.argsort(scores)[::-1]
-        
+
         selected = []
         label_counts = {}
         for i in top_idx:
@@ -345,10 +390,16 @@ class DemoEngine:
         messages = [{"role": "system", "content": SYSTEM_PROMPT}]
         for d in all_demos:
             en_label = d.get("en_label", d.get("label"))
-            simple = LABEL_MAP.get(en_label, en_label)
-            _ = LABEL_MAP_INV[simple]  # KeyError if invalid
-            messages.append({"role": "user", "content": _format_query(d["sentence"], d["em1"], d["em2"])})
-            messages.append({"role": "assistant", "content": _format_answer(simple, d["em1"], d["em2"])})
+            if en_label not in LABEL_TEMPLATES:
+                continue  # skip demos with unknown labels
+            messages.append({
+                "role": "user",
+                "content": _format_query(d["sentence"], d["em1"], d["em2"])
+            })
+            messages.append({
+                "role": "assistant",
+                "content": _format_answer(en_label, d["em1"], d["em2"])
+            })
 
         messages.append({"role": "user", "content": _format_query(sentence, em1, em2)})
         return messages

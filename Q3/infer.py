@@ -25,7 +25,7 @@ import gc
 from tqdm import tqdm
 
 from demos import (
-    DemoEngine, SIMPLE_LABELS, LANG_MAP_FILES,
+    DemoEngine, LANG_MAP_FILES,
     load_label_map, load_jsonl, enforce_label,
 )
 
