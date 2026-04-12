@@ -4,7 +4,7 @@ Usage: python testing.py
 Edit TEST_EXAMPLES below.
 """
 
-from demos import DemoEngine, LABEL_TEMPLATES, get_guided_choices
+from demos import DemoEngine, LABEL_TEMPLATES, get_guided_choices, postprocess_label
 import gc
 
 # ─── Edit this ───
@@ -66,6 +66,7 @@ if __name__ == '__main__':
 
     for ex, raw, choice_map in zip(TEST_EXAMPLES, raw_outputs, all_choice_maps):
         parsed = choice_map.get(raw.strip(), "NA")
+        parsed = postprocess_label(parsed, ex["em1"], ex["em2"])
         expected = ex.get("label", "")
         print("\n" + "=" * 80)
         print(f"RAW OUTPUT: '{raw}'")
@@ -73,3 +74,4 @@ if __name__ == '__main__':
         print(f"EXPECTED:   {expected}")
         print(f"MATCH:      {'✓' if parsed == expected else '✗'}")
         print("=" * 80)
+   
