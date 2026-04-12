@@ -19,35 +19,36 @@ from Q1.util import load_jsonl2
 # ─── Label Templates (ontology → grounded format string) ───
 # {s} = subject entity name, {o} = object entity name
 LABEL_TEMPLATES = {
-    "/location/location/contains":                        "{s} contains location {o}",
-    "/people/person/nationality":                         "{s} is a citizen of country {o}",
-    "/location/country/capital":                          "{s} has capital as {o}",
-    "/people/person/place_lived":                         "{s} has lived in {o}",
-    "/location/administrative_division/country":          "{s} is city/state/province of {o}",
+    "/location/location/contains":                        "{s} is a location containing {o}",
+    "/people/person/nationality":                         "{s} is a person from country {o}",
+    "/location/country/capital":                          "{s} is a country with capital {o}",
+    "/people/person/place_lived":                         "{s} is a person who lived in {o}",
+    "/location/administrative_division/country":          "{s} is in country {o}",
     "/location/country/administrative_divisions":         "{s} is a country with subdivision {o}",
-    "/business/person/company":                           "{s} works at {o}",
+    "/business/person/company":                           "{s} is a person working at {o}",
     "/location/neighborhood/neighborhood_of":             "{s} is a neighborhood in {o}",
-    "/people/person/place_of_birth":                      "{s} was born in {o}",
-    "/people/deceased_person/place_of_death":             "{s} died in {o}",
-    "/business/company/founders":                         "{s} was founded by {o}",
-    "/people/person/children":                            "{s} is parent of {o}",
-    "/business/company/place_founded":                    "{s} was founded in {o}",
+    "/people/person/place_of_birth":                      "{s} is a person who was born in {o}",
+    "/people/deceased_person/place_of_death":             "{s} is a person who died in {o}",
+    "/people/person/children":                            "{s} is a person with child {o}",
+    "/business/company/place_founded":                    "{s} is a company founded in {o}",
     "/business/company_shareholder/major_shareholder_of": "{s} is an investor in {o}",
-    "/business/company/major_shareholders":               "{s} has investor {o}",
-    "/sports/sports_team_location/teams":                 "{s} hosts team {o}",
-    "/sports/sports_team/location":                       "{s} plays in {o}",
-    "/people/person/religion":                            "{s} has religion {o}",
-    "/people/ethnicity/geographic_distribution":          "{s} is ethnicity found in {o}",
-    "/business/company/advisors":                         "{s} has advisor {o}",
-    "/people/person/ethnicity":                           "{s} has ethnicity {o}",
-    "/people/ethnicity/people":                           "{s} is the ethnicity of {o}",
-    "/people/person/profession":                          "{s} has profession as {o}",
-    "/business/company/industry":                         "{s} is in industry {o}",
+    "/business/company/major_shareholders":               "{s} is a company with investor {o}",
+    "/sports/sports_team_location/teams":                 "{s} is a location hosting team {o}",
+    "/sports/sports_team/location":                       "{s} is a team playing in {o}",
+    "/people/person/religion":                            "{s} is a person with religion {o}",
+    "/people/ethnicity/geographic_distribution":          "{s} is an ethnicity found in {o}",
+    "/business/company/founders":                         "{s} is a company founded by {o}",
+    "/business/company/advisors":                         "{s} is a company with advisor {o}",
+    "/business/company/industry":                         "{s} is a company in industry {o}",
+    "/people/person/ethnicity":                           "{s} is a person with ethnicity {o}",
+    "/people/ethnicity/people":                           "{s} is an ethnicity of person {o}",
+    "/people/person/profession":                          "{s} is a person with profession {o}",
+    
 }
 
 # Generic X/Y versions for the label handbook in system prompt
 LABEL_MAP_XY = {k: v.format(s="X", o="Y") for k, v in LABEL_TEMPLATES.items()}
-LABEL_MAP_INV = {v: k for k, v in LABEL_MAP_XY.items()}
+LABEL_MAP_XY_INV = {v: k for k, v in LABEL_MAP_XY.items()}
 
 # ─── Lang map files ───
 LANG_MAP_FILES = {
@@ -65,38 +66,38 @@ LANG_TRAIN_FILES = {
 }
 
 LABEL_DESC_BLOCK = """Location relations:
-- "X contains location Y"
-- "X has capital as Y" (X must be a country, Y is its capital city)
-- "X is city/state/province of Y" (X is a subdivision, Y must be a country)
+- "X is a location containing Y"
+- "X is a country with capital Y" (X must be a country, Y is its capital city)
 - "X is a country with subdivision Y" (X must be a country, Y is a subdivision in X)
+- "X is in country Y" (X is a city/state/province/region, Y must be a country)
 - "X is a neighborhood in Y" (X is a neighborhood, Y is the city/area)
+- "X is a location hosting team Y" (X is a city/region, Y is a team)
 
 People relations:
-- "X is a citizen of country Y" (Y MUST be a nation/country, not a city/region)
-- "X has lived in Y"
-- "X was born in Y"
-- "X died in Y"
-- "X is parent of Y"
-- "X has profession as Y"
-- "X has religion Y"
+- "X is a person with nationality Y" (Y MUST be a nation/country, not a city/region)
+- "X is a person who lived in Y"
+- "X is a person who died in Y"
+- "X is a person who wasborn in Y"
+- "X is a person with child Y"
+- "X is a person with profession Y"
+- "X is a person with religion Y"
+- "X is a person with ethnicity Y"
+- "X is a person working at Y"
 
 Business relations:
-- "X works at Y"
-- "X was founded by Y"
-- "X was founded in Y"
-- "X has investor Y" (Y is a person that invests in company X)
+- "X is a company founded by Y"
+- "X is a company founded in Y"
+- "X is a company with investor Y" (Y is a person that invests in company X)
 - "X is an investor in Y"
-- "X has advisor Y"
-- "X is in industry Y"
+- "X is a company with advisor Y"
+- "X is a company in industry Y"
 
 Sports relations:
-- "X hosts team Y" (X is a city/region, Y is a team)
-- "X plays in Y"
+- "X is a team playing in Y"
 
 Ethnicity relations:
-- "X has ethnicity Y" (X is a person, Y is an ethnicity)
-- "X is the ethnicity of Y" (X is an ethnicity, Y is a person)
-- "X is ethnicity found in Y" (X is an ethnicity, Y is a region)
+- "X is an ethnicity of person Y" (X is an ethnicity, Y is a person)
+- "X is an ethnicity found in Y" (X is an ethnicity, Y is a region)
 """
 
 SYSTEM_PROMPT = f"""You are a highly precise relation extraction system.
