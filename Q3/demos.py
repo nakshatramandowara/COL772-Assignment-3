@@ -47,7 +47,7 @@ LABEL_TEMPLATES = {
 
 # Generic X/Y versions for the label handbook in system prompt
 LABEL_MAP_XY = {k: v.format(s="X", o="Y") for k, v in LABEL_TEMPLATES.items()}
-LABEL_MAP_XY_INV = {v: k for k, v in LABEL_MAP_XY.items()}
+LABEL_MAP_INV = {v: k for k, v in LABEL_MAP_XY.items()}
 
 # ─── Lang map files ───
 LANG_MAP_FILES = {

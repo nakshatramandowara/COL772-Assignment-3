@@ -1,7 +1,7 @@
 """
 Task 3: In-Context Learning for Cross-Lingual Relation Extraction
 Uses Llama-3.1-8B-Instruct via vLLM.
-Grounded output format: A="X" B="Y" → LABEL, parsed by enforce_label.
+Constrained decoding via guided_choice — output is guaranteed valid.
 """
 
 import os
@@ -25,13 +25,14 @@ import gc
 from tqdm import tqdm
 
 from demos import (
-    DemoEngine, LANG_MAP_FILES,
-    load_label_map, load_jsonl, enforce_label,
+    DemoEngine, LANG_MAP_FILES, LABEL_TEMPLATES,
+    load_label_map, load_jsonl, get_guided_choices,
 )
 
 
-def run_vllm(all_prompts, model_name, tensor_parallel):
+def run_vllm(all_prompts, all_choices, model_name, tensor_parallel):
     from vllm import LLM, SamplingParams
+    from vllm.sampling_params import GuidedDecodingParams
 
     print("Loading model via vLLM...")
     llm = LLM(
@@ -41,6 +42,7 @@ def run_vllm(all_prompts, model_name, tensor_parallel):
         max_model_len=4096,
         gpu_memory_utilization=0.8,
         enforce_eager=True,
+        guided_decoding_backend="outlines",
     )
     tokenizer = llm.get_tokenizer()
 
@@ -51,15 +53,18 @@ def run_vllm(all_prompts, model_name, tensor_parallel):
         )
         formatted_prompts.append(text)
 
-    # Grounded output is free-form, so no constrained decoding
-    sampling_params = SamplingParams(
-        temperature=0.0,
-        max_tokens=50,
-        stop=["\n", "<|eot_id|>"],
-    )
+    # Per-request sampling params with guided_choice
+    all_params = []
+    for choices in tqdm(all_choices, desc="Building sampling params"):
+        all_params.append(SamplingParams(
+            temperature=0.0,
+            max_tokens=50,
+            stop=["\n", "<|eot_id|>"],
+            guided_decoding=GuidedDecodingParams(choice=choices),
+        ))
 
     print("Running inference...")
-    outputs = llm.generate(formatted_prompts, sampling_params)
+    outputs = llm.generate(formatted_prompts, sampling_params=all_params)
     print("Inference complete.")
     return [o.outputs[0].text for o in outputs]
 
@@ -103,14 +108,25 @@ if __name__ == '__main__':
         test_data = load_jsonl2(args.test_file)
     print(f"Test sentences: {len(test_data)}")
 
-    # Build prompts
+    # Build prompts, choices, and reverse maps
     print("Building prompts...")
     all_prompts = []
+    all_choices = []
+    all_choice_maps = []
     prompt_map = []
     for sent_idx, entry in enumerate(test_data):
         for mention_idx, rm in enumerate(entry.get("relationMentions", [])):
-            messages = engine.build_prompt(entry["sentText"], rm["em1Text"], rm["em2Text"])
+            em1, em2 = rm["em1Text"], rm["em2Text"]
+            messages = engine.build_prompt(entry["sentText"], em1, em2)
             all_prompts.append(messages)
+
+            choices = get_guided_choices(em1, em2)
+            all_choices.append(choices)
+            all_choice_maps.append({
+                t.format(s=em1, o=em2): k
+                for k, t in LABEL_TEMPLATES.items()
+            })
+
             prompt_map.append((sent_idx, mention_idx))
     print(f"Total prompts: {len(all_prompts)}")
 
@@ -120,12 +136,12 @@ if __name__ == '__main__':
     gc.collect()
 
     # Inference
-    raw_outputs = run_vllm(all_prompts, args.model_name, args.tensor_parallel)
+    raw_outputs = run_vllm(all_prompts, all_choices, args.model_name, args.tensor_parallel)
 
-    # Map predictions
+    # Map predictions — direct lookup, no fuzzy matching needed
     predictions = {}
-    for (sent_idx, mention_idx), raw_text in zip(prompt_map, raw_outputs):
-        en_label = enforce_label(raw_text)
+    for (sent_idx, mention_idx), raw_text, choice_map in zip(prompt_map, raw_outputs, all_choice_maps):
+        en_label = choice_map.get(raw_text.strip(), "NA")
 
         if args.lang == "en" or en_label == "NA":
             final_label = en_label
