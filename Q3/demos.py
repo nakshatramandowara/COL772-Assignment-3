@@ -104,7 +104,7 @@ LANG_TRAIN_FILES = {
     "hi": "hi_train.jsonl",
     "kn": "kn_train.jsonl",
     "or": "or_train.jsonl",
-    "tcy": "tcy_train.jsonl",
+    "tcy": "tcy_val.jsonl",
 }
 
 LABEL_DESC_BLOCK = """Location relations:
@@ -289,17 +289,13 @@ class DemoEngine:
         if lang in LANG_TRAIN_FILES:
             lang_path = os.path.join(data_dir, LANG_TRAIN_FILES[lang])
             if os.path.exists(lang_path):
-                if lang == "en":
-                    lang_data = load_jsonl2(lang_path)
-                else:
-                    lang_data = load_jsonl2(lang_path)
-
+                lang_data = load_jsonl2(lang_path)
                 lmap=load_label_map(lang)
 
                 self.demos.extend(_flatten_demos(lang_data, label_map=lmap))
 
         # English fill
-        en_path = os.path.join(data_dir, "en_sft_dataset", "train.jsonl")
+        en_path = os.path.join("en_sft_dataset", "train.jsonl")
         en_data = load_jsonl2(en_path)
         self.demos.extend(_flatten_demos(en_data)[:5000])
 

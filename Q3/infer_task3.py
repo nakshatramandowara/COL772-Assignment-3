@@ -69,7 +69,7 @@ def run_vllm(all_prompts, all_choices, model_name, tensor_parallel):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument("lang", type=str, choices=["en", "hi", "kn", "or", "tcy"])
-    parser.add_argument("--test_file", type=str, default="sft_dataset/en_sft_dataset/valid.jsonl")
+    parser.add_argument("--test_file", type=str, default="en_sft_dataset/valid.jsonl")
     parser.add_argument("--output_dir", type=str, default="Q3/outputs")
     parser.add_argument("--data_dir", type=str, default="sft_dataset")
     parser.add_argument("--num_demos", type=int, default=11)
