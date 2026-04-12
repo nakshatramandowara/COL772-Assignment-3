@@ -3,7 +3,40 @@ import json
 import re
 from collections import defaultdict
 from sklearn.metrics import f1_score, classification_report
-
+def load_jsonl2(path):
+    with open(path, encoding="utf-8") as f:
+        content = f.read().strip()
+    try:
+        data = json.loads(content)
+        if isinstance(data, list):
+            return data
+        return [data]
+    except json.JSONDecodeError:
+        pass
+    results = []
+    for line in content.splitlines():
+        line = line.strip()
+        if line:
+            try:
+                results.append(json.loads(line))
+            except json.JSONDecodeError:
+                pass
+    if results:
+        return results
+    decoder = json.JSONDecoder()
+    idx = 0
+    results = []
+    while idx < len(content):
+        if content[idx] in ' \t\n\r':
+            idx += 1
+            continue
+        try:
+            obj, end_idx = decoder.raw_decode(content, idx)
+            results.append(obj)
+            idx = end_idx
+        except json.JSONDecodeError:
+            idx += 1
+    return results
 def normalize_entities(data):
     if "entities" in data:
         return data["entities"]
@@ -29,84 +62,84 @@ def evaluate_files(pred_file, ref_file, n_print=8, n_worst_examples=10, target_c
     printed = 0
 
     try:
-        with open(pred_file, 'r', encoding='utf-8') as f_pred, \
-             open(ref_file, 'r', encoding='utf-8') as f_ref:
-            
-            for line_idx, (pred_line, ref_line) in enumerate(zip(f_pred, f_ref), 1):
-                pred_line = pred_line.strip()
-                ref_line = ref_line.strip()
-                
-                if not ref_line:
-                    continue
+        pred_entries = load_jsonl2(pred_file)
+        ref_entries = load_jsonl2(ref_file)
 
-                # --- 1. Parse Reference ---
-                try:
-                    ref_data = json.loads(ref_line)
-                    true_rels = normalize_entities(ref_data)
-                    sent_text = ref_data.get("sentText", "")
-                except json.JSONDecodeError:
-                    print(f"Warning: Could not parse JSON in reference file at line {line_idx}")
-                    true_rels = []
-                    sent_text = ""
+        for line_idx, (pred_data, ref_data) in enumerate(zip(pred_entries, ref_entries), 1):
+            true_rels = normalize_entities(ref_data)
+            sent_text = ref_data.get("sentText", "")
+            predicted_rels = normalize_entities(pred_data)
+            # if not ref_line:
+            #     continue
 
-                # --- 2. Parse Predictions ---
-                predicted_rels = []
-                if pred_line:
-                    try:
-                        pred_data = json.loads(pred_line)
-                        predicted_rels = normalize_entities(pred_data)
-                    except json.JSONDecodeError:
-                        match = re.search(r'\{.*\}', pred_line.replace('\n', ''))
-                        if match:
-                            try:
-                                pred_data = json.loads(match.group(0))
-                                predicted_rels = normalize_entities(pred_data)
-                            except json.JSONDecodeError:
-                                pass
+            # # --- 1. Parse Reference ---
+            # try:
+            #     ref_data = json.loads(ref_line)
+            #     true_rels = normalize_entities(ref_data)
+            #     sent_text = ref_data.get("sentText", "")
+            # except json.JSONDecodeError:
+            #     print(f"Warning: Could not parse JSON in reference file at line {line_idx}")
+            #     true_rels = []
+            #     sent_text = ""
 
-                # --- 3. Align and Score ---
-                pred_dict = {
-                    (p.get('em1', ''), p.get('em2', '')): p.get('relation', '') 
-                    for p in predicted_rels
-                }
+            # # --- 2. Parse Predictions ---
+            # predicted_rels = []
+            # if pred_line:
+            #     try:
+            #         pred_data = json.loads(pred_line)
+            #         predicted_rels = normalize_entities(pred_data)
+            #     except json.JSONDecodeError:
+            #         match = re.search(r'\{.*\}', pred_line.replace('\n', ''))
+            #         if match:
+            #             try:
+            #                 pred_data = json.loads(match.group(0))
+            #                 predicted_rels = normalize_entities(pred_data)
+            #             except json.JSONDecodeError:
+            #                 pass
 
-                # Print header for this sentence if we're still in print range
-                if printed < n_print and true_rels:
-                    print(f"\n{'='*80}")
-                    print(f"Line {line_idx} | Sentence: {sent_text}")
-                    print(f"{'='*80}")
-                    print(f"  {'EM1':<25} {'EM2':<25} {'TRUE LABEL':<40} {'PRED LABEL':<40} MATCH?")
-                    print(f"  {'-'*25} {'-'*25} {'-'*40} {'-'*40} ------")
+            # --- 3. Align and Score ---
+            pred_dict = {
+                (p.get('em1', ''), p.get('em2', '')): p.get('relation', '') 
+                for p in predicted_rels
+            }
 
-                for t in true_rels:
-                    em1 = t.get('em1', '')
-                    em2 = t.get('em2', '')
-                    true_rel = t.get('relation', '')
+            # Print header for this sentence if we're still in print range
+            if printed < n_print and true_rels:
+                print(f"\n{'='*80}")
+                print(f"Line {line_idx} | Sentence: {sent_text}")
+                print(f"{'='*80}")
+                print(f"  {'EM1':<25} {'EM2':<25} {'TRUE LABEL':<40} {'PRED LABEL':<40} MATCH?")
+                print(f"  {'-'*25} {'-'*25} {'-'*40} {'-'*40} ------")
 
-                    all_true.append(true_rel)
+            for t in true_rels:
+                em1 = t.get('em1', '')
+                em2 = t.get('em2', '')
+                true_rel = t.get('relation', '')
 
-                    if (em1, em2) in pred_dict:
-                        pred_rel = pred_dict[(em1, em2)]
-                        all_pred.append(pred_rel)
-                    else:
-                        pred_rel = "None"
-                        all_pred.append("None")
+                all_true.append(true_rel)
 
-                    all_records.append({
-                        "em1": em1,
-                        "em2": em2,
-                        "true": true_rel,
-                        "pred": pred_rel,
-                        "sent": sent_text,
-                        "line": line_idx,
-                    })
+                if (em1, em2) in pred_dict:
+                    pred_rel = pred_dict[(em1, em2)]
+                    all_pred.append(pred_rel)
+                else:
+                    pred_rel = "None"
+                    all_pred.append("None")
 
-                    if printed < n_print:
-                        match_str = "✓" if pred_rel == true_rel else "✗"
-                        print(f"  {em1:<25} {em2:<25} {true_rel:<40} {pred_rel:<40} {match_str}")
+                all_records.append({
+                    "em1": em1,
+                    "em2": em2,
+                    "true": true_rel,
+                    "pred": pred_rel,
+                    "sent": sent_text,
+                    "line": line_idx,
+                })
 
-                if printed < n_print and true_rels:
-                    printed += 1
+                if printed < n_print:
+                    match_str = "✓" if pred_rel == true_rel else "✗"
+                    print(f"  {em1:<25} {em2:<25} {true_rel:<40} {pred_rel:<40} {match_str}")
+
+            if printed < n_print and true_rels:
+                printed += 1
 
     except FileNotFoundError as e:
         print(f"Error: {e}")
