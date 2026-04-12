@@ -63,7 +63,7 @@ def evaluate_files(pred_file, ref_file, n_print=8, n_worst_examples=10, target_c
 
     try:
         pred_entries = load_jsonl2(pred_file)
-        ref_entries = load_jsonl2(ref_file)[999:]
+        ref_entries = load_jsonl2(ref_file)[args.start:]
 
         for line_idx, (pred_data, ref_data) in enumerate(zip(pred_entries, ref_entries), 1):
             true_rels = normalize_entities(ref_data)
@@ -292,6 +292,7 @@ if __name__ == "__main__":
                         help="Number of examples to show per selected class (default: 10)")
     parser.add_argument("--class", dest="classes", action="append", default=None,
                         help="Full label of a class to analyze. Repeat for multiple classes.")
+    parser.add_argument("--start", type=int, default=0,)
 
     args = parser.parse_args()
 
