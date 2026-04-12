@@ -391,7 +391,7 @@ class DemoEngine:
     def build_prompt(self, sentence, em1, em2):
         retrieved = self.retrieve(sentence,em1,em2,k=self.num_demos - self.golden_demos)
         golden = random.sample(GOLDEN_EN_DEMOS, min(self.golden_demos, len(GOLDEN_EN_DEMOS)))
-        all_demos = golden + reversed(retrieved)#add best demos at end for better in-context learning
+        all_demos = golden + retrieved.reverse()#add best demos at end for better in-context learning
 
         messages = [{"role": "system", "content": SYSTEM_PROMPT}]
         for d in all_demos:
