@@ -167,11 +167,16 @@ Example: Subject ="Modi", Object = "Gujarat" → "Modi is a person who lived in 
 
 SPECIFICITY: When multiple relations could apply, choose the most specific one.
 Example: Subject="China", Object="Beijing" → "China is a nation with capital Beijing" (more specific than "China contains location Beijing")
+Subject ="Hong Kong", Object ="China"→"Hong Kong is a location contained in country China"
 
 Output ONLY the relation with actual entity names, nothing else."""
 
 # ─── Golden demos ───
 GOLDEN_EN_DEMOS = [
+    {"sentence": "Jason Rhoades, the Los Angeles sculptor who garnered international renown for his audacious , wildly diversified , morally provocative installations , died suddenly on Tuesday after being taken ill at his home .",
+       "em1": "Jason Rhoades",
+       "em2": "Los Angeles",
+       "label": "/people/deceased_person/place_of_death"},
     {
         "sentence": "The devastating earthquake destroyed several villages in Sichuan Province, China, leaving thousands homeless.",
         "em1": "China", "em2": "Sichuan Province",
