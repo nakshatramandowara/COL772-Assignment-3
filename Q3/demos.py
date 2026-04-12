@@ -230,7 +230,7 @@ GOLDEN_EN_DEMOS = [
 def _format_query(sentence, em1, em2):
     data_point = {"sentText": sentence, "relationMentions": [{"em1Text": em1, "em2Text": em2}]}
     #add markers to sentence text
-    marked = add_entity_markers(data_point, 0,em1_markers=["[SUB]", "[/SUB]"], e2_markers=["[OBJ]", "[/OBJ]"])
+    marked = add_entity_markers(data_point, 0,e1_markers=["[SUB]", "[/SUB]"], e2_markers=["[OBJ]", "[/OBJ]"])
     return f'Sentence: {marked}\nSubject: "{em1}" → Object: "{em2}"'
 
 
