@@ -9,16 +9,12 @@ import torch
 import torch.nn.functional as F
 import argparse
 import os
-import sys
 
-# Adds the parent directory (A) to the search path
-sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-
-from Q1.util import load_jsonl2
+from common import add_entity_markers,load_jsonl2, load_label_map,split_data
 import time
 import json
 import random
-import unicodedata
+
 
 LABEL_TO_SHORT = {
         "/location/location/contains":                        "PLACE_CONTAINS_PLACE",
@@ -97,53 +93,13 @@ if __name__ == '__main__':
     # Per-language configs: (batch_size, max_length, train_path, map_path, val_ratio)
     LANG_CONFIG = {
         "en":  {"bs": 10, "ml": 192, "train": "sft_dataset/en_sft_dataset/train.jsonl", "val": "sft_dataset/en_sft_dataset/valid.jsonl", "map": None, "val_ratio": None},
-        "hi":  {"bs": 5, "ml": 448, "train": "sft_dataset/hi_train.jsonl",  "map": "sft_dataset/hi_map.json",  "val_ratio": 0.2},
-        "kn":  {"bs": 5,  "ml": 532, "train": "sft_dataset/kn_train.jsonl",  "map": "sft_dataset/kn_map.json",  "val_ratio": 0.2},
-        "or":  {"bs": 5,  "ml": 552, "train": "sft_dataset/or_train.jsonl",  "map": "sft_dataset/or_map.json",  "val_ratio": 0.2},
-        "tcy": {"bs": 5,  "ml": 512, "train": "sft_dataset/tcy_train.jsonl", "map": "sft_dataset/tcy_map.json", "val_ratio": 0.2},
+        "hi":  {"bs": 5, "ml": 448, "train": "sft_dataset/hi_train.jsonl",   "val_ratio": 0.2},
+        "kn":  {"bs": 5,  "ml": 532, "train": "sft_dataset/kn_train.jsonl",   "val_ratio": 0.2},
+        "or":  {"bs": 5,  "ml": 552, "train": "sft_dataset/or_train.jsonl",  "val_ratio": 0.2},
+        "tcy": {"bs": 5,  "ml": 512, "train": "sft_dataset/tcy_train.jsonl", "val_ratio": 0.2},
     }
     
 
-
-# ─── Utilities ───
-def strip_accents(s):
-    return "".join(c for c in unicodedata.normalize("NFKD", s) if not unicodedata.combining(c))
-
-def add_entity_markers(data_point, index):
-    text = data_point["sentText"]
-    e1 = data_point["relationMentions"][index]["em1Text"]
-    e2 = data_point["relationMentions"][index]["em2Text"]
-    if e1 not in text or e2 not in text:
-        text, e1, e2 = strip_accents(text), strip_accents(e1), strip_accents(e2)
-    placeholder = "§§ENT*ITY§§"
-    if e1 in e2:
-        text = text.replace(e2, placeholder, 1)
-        text = text.replace(e1, f"@{e1}@", 1)
-        text = text.replace(placeholder, f"#{e2}#")
-    elif e2 in e1:
-        text = text.replace(e1, placeholder, 1)
-        text = text.replace(e2, f"#{e2}#", 1)
-        text = text.replace(placeholder, f"@{e1}@")
-    else:
-        text = text.replace(e1, f"@{e1}@", 1)
-        text = text.replace(e2, f"#{e2}#", 1)
-    return text
-
-def load_jsonl(path):
-    with open(path, encoding="utf-8") as f:
-        content = f.read().strip()
-    try:
-        data = json.loads(content)
-        return data if isinstance(data, list) else [data]
-    except json.JSONDecodeError:
-        return [json.loads(l) for l in content.splitlines() if l.strip()]
-
-def split_data(data, val_ratio=0.2, seed=42):
-    random.seed(seed)
-    data = data.copy()
-    random.shuffle(data)
-    split = int(len(data) * (1 - val_ratio))
-    return data[:split], data[split:]
 
 def build_lora_targets(num_layers, start_layer, include_mlp=True):
     targets = []
@@ -207,7 +163,7 @@ class REGenDataset(Dataset):
                 if label_map:
                     label = label_map.get(label, label)
                 short_label = LABEL_TO_SHORT.get(label, "NA")
-                marked = add_entity_markers(dp, i)
+                marked = add_entity_markers(dp, i,e1_markers=["@","@"], e2_markers=["#","#"])
                 prompt_ids = tokenizer.encode(f"Sentence: {marked}\nRelation:", add_special_tokens=False)
                 target_ids = tokenizer.encode(f" {short_label}", add_special_tokens=False) + [tokenizer.eos_token_id]
                 if len(prompt_ids) + len(target_ids) > max_length:
@@ -245,8 +201,6 @@ if __name__ == '__main__':
         model = model.merge_and_unload()
         accelerator.print("  Merged CLM adapter into base weights")
     else:
-        # ... existing Phase 1 training code stays exactly as-is ...
-
         # Tokenize, chunk, and balance Or/Tcy
         lang_chunks = {}
         for lang in ["or", "tcy"]:
@@ -315,9 +269,7 @@ if __name__ == '__main__':
         torch.cuda.empty_cache()
 
 
-    # ═══════════════════════════════════════════
     # PHASE 2: RE generation fine-tuning
-    # ═══════════════════════════════════════════
     accelerator.gradient_accumulation_steps = args.re_accumulation_steps
     accelerator.print(f"\n{'='*50}\nPHASE 2: RE Generation Fine-tuning\n{'='*50}")
 
@@ -336,19 +288,13 @@ if __name__ == '__main__':
     train_loaders, val_loaders = {}, {}
 
     for lang, cfg in LANG_CONFIG.items():
-        
         # Load label map
-        label_map = None
-        if cfg["map"]:
-            label_map = json.load(open(cfg["map"]))
-            label_map = {v: k for k, v in label_map.items()}
-            if lang == "kn":  # fix known typo in provided map
-                label_map["/ಸ್ಥಳ/ದೇಶ/ರಾಜಧಾನ"] = "/location/country/capital"
+        label_map = load_label_map(cfg["map"], lang)   
 
         # Load and split data
         if cfg.get("val"):  # English has explicit val split
-            train_raw = load_jsonl(cfg["train"])
-            val_raw = load_jsonl(cfg["val"])
+            train_raw = load_jsonl2(cfg["train"])
+            val_raw = load_jsonl2(cfg["val"])
         else:
             all_raw = load_jsonl2(cfg["train"])
             train_raw, val_raw = split_data(all_raw, val_ratio=cfg["val_ratio"])
@@ -385,7 +331,6 @@ if __name__ == '__main__':
 
     # Training loop
     best_val_loss = float("inf")
-    # --- NEW CODE ---
     for epoch in range(args.re_epochs):
         model.train()
         schedule = build_epoch_schedule(train_loaders["en"], indic_loaders, group_spec)

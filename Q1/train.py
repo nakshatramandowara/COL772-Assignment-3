@@ -5,8 +5,7 @@ from torch.optim import AdamW
 from torch.optim.lr_scheduler import CosineAnnealingLR
 from accelerate import Accelerator
 from sklearn.metrics import f1_score, classification_report
-from util import REDataset, QwenClassifier,load_jsonl2,load_checkpoint
-from collections import Counter
+from util import REDataset, QwenClassifier,load_jsonl2
 import torch
 import argparse
 import torch.nn.functional as F
@@ -15,6 +14,7 @@ import os
 import time
 import random
 
+from common import add_entity_markers, load_label_map, split_data
 
 if __name__ == '__main__':
     # ─── Config ───
@@ -26,16 +26,14 @@ if __name__ == '__main__':
     parser.add_argument("--kannada_max_length", type=int, default=512)
     parser.add_argument("--batch_size", type=int, default=15)
     parser.add_argument("--num_epochs", type=int, default=5)
-    parser.add_argument("--train_path", type=str, default="sft_dataset/en_sft_dataset/train.jsonl")
-    parser.add_argument("--val_path", type=str, default="sft_dataset/en_sft_dataset/valid.jsonl")
-    parser.add_argument("--label2id_path", type=str, default="output/label2id.json")
-    parser.add_argument("--output_path", type=str, default="output")
-    parser.add_argument("--accumulation_steps", type=int, default=4)
+    parser.add_argument("--label2id_path", type=str, default="Q1/label2id.json")
+    parser.add_argument("--output_path", type=str, default="output_q1")
+    parser.add_argument("--accumulation_steps", type=int, default=2)
     parser.add_argument("--lora_lr", type=float, default=1e-4)
     parser.add_argument("--embed_lr", type=float, default=5e-5)
     parser.add_argument("--cls_lr", type=float, default=5e-4)
     parser.add_argument("--lora_layers", type=int, default=16)
-    parser.add_argument("--lora_targets", type=str, default="qv", choices=["qv", "qkvo"])
+    # parser.add_argument("--lora_targets", type=str, default="qv", choices=["qv", "qkvo"])
     parser.add_argument("--head_type", type=str, default="linear", choices=["linear", "mlp"])
     parser.add_argument("--run_name", type=str, default="final")
     args = parser.parse_args()
@@ -68,9 +66,7 @@ if __name__ == '__main__':
     for i in range(num_layers - args.lora_layers, num_layers):
         target_modules.append(f"layers.{i}.self_attn.q_proj")
         target_modules.append(f"layers.{i}.self_attn.v_proj")
-        if args.lora_targets == "qkvo":
-            target_modules.append(f"layers.{i}.self_attn.k_proj")
-            target_modules.append(f"layers.{i}.self_attn.o_proj")
+       
 
     lora_config = LoraConfig(
         r=16, lora_alpha=32, target_modules=target_modules,
@@ -84,31 +80,18 @@ if __name__ == '__main__':
         ["[EM1]", "[/EM1]", "[EM2]", "[/EM2]", "<end_of_text>"]
     )
 
-
-    # ─── Load Data ───
-
-
-    def split_data(data, val_ratio=0.2, seed=42):
-        random.seed(seed)
-        data = data.copy()
-        random.shuffle(data)
-        split = int(len(data) * (1 - val_ratio))
-        return data[:split], data[split:]
-
-
-    train_data = [json.loads(line) for line in open(args.train_path, encoding="utf-8") if line.strip()]
-    val_data = [json.loads(line) for line in open(args.val_path, encoding="utf-8") if line.strip()]
+    #Load Data
+    train_data = load_jsonl2("en_sft_dataset/sft_dataset/train.jsonl")
+    val_data = load_jsonl2("en_sft_dataset/sft_dataset/valid.jsonl")
     hindi_train_data = load_jsonl2("sft_dataset/hi_train.jsonl")
     kannada_train_data = load_jsonl2("sft_dataset/kn_train.jsonl")
 
     with open(args.label2id_path) as f:
         label2id = json.load(f)
 
-    hindi_label_map = json.load(open("sft_dataset/hi_map.json"))
-    hindi_label_map = {v: k for k, v in hindi_label_map.items()}
-    kannada_label_map = json.load(open("sft_dataset/kn_map.json"))
-    kannada_label_map = {v: k for k, v in kannada_label_map.items()}
-    kannada_label_map["/ಸ್ಥಳ/ದೇಶ/ರಾಜಧಾನ"] = "/location/country/capital"
+    hindi_label_map = load_label_map("hi")
+    kannada_label_map = load_label_map("kn")
+
 
     hindi_train_data, hindi_val_data = split_data(hindi_train_data)
     kannada_train_data, kannada_val_data = split_data(kannada_train_data)
@@ -145,20 +128,6 @@ if __name__ == '__main__':
     kannada_val_loader = DataLoader(kannada_val_dataset, batch_size=args.batch_size, shuffle=False, collate_fn=collator, num_workers=2, pin_memory=True)
 
 
-# # ─── Compute class weights ───
-# label_counts = Counter(d["labels"] for d in en_train_dataset.data)
-# num_classes = len(label2id)
-# total_samples = sum(label_counts.values())
-# class_weights = torch.tensor(
-#     [total_samples / (num_classes * label_counts.get(i, 1)) for i in range(num_classes)],
-#     dtype=torch.float32
-# )
-# class_weights = torch.log1p(class_weights)#use log dampening to prevent extreme weights
-# class_weights = class_weights / class_weights.mean()
-# accelerator.print(f"\n─── Class weights (log-dampened) ───")
-# accelerator.print(f"Min: {class_weights.min():.2f}, Max: {class_weights.max():.2f}, Mean: {class_weights.mean():.2f}")
-
-
     # ─── Init ───
     clf = QwenClassifier(
         base_model=model, d_model=model.config.hidden_size,
@@ -180,9 +149,7 @@ if __name__ == '__main__':
     )
     clf = torch.compile(clf)
 
-    # Move class weights to device after accelerator.prepare
-    # class_weights = class_weights.to(accelerator.device)
-
+   
     total_params = sum(p.numel() for p in clf.parameters())
     trainable_params = sum(p.numel() for p in clf.parameters() if p.requires_grad)
     accelerator.print(f"\n─── Model ───")
@@ -317,7 +284,7 @@ for epoch in range(args.num_epochs):
         val_f1 = run_eval(clf, val_loader, "En", verbose=is_last)
         val_f1_hindi = run_eval(clf, hindi_val_loader, "Hi", verbose=is_last)
         val_f1_kannada = run_eval(clf, kannada_val_loader, "Kn", verbose=is_last)
-        combined_f1 = 0.6 * val_f1 + 0.2 * val_f1_hindi + 0.2 * val_f1_kannada
+        combined_f1 = 0.85 * val_f1 + 0.075 * val_f1_hindi + 0.075 * val_f1_kannada
 
     if combined_f1 > best_val_f1 and accelerator.is_main_process:
         best_val_f1 = combined_f1

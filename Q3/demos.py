@@ -57,15 +57,12 @@ def postprocess_label(en_label, em1, em2):
     return en_label
 
 import os
-import json
+
 import random
-import re
+from common import load_jsonl2,load_label_map,add_entity_markers
 import numpy as np
 from sklearn.feature_extraction.text import TfidfVectorizer
-import sys
 
-sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from Q1.util import load_jsonl2
 
 # ─── Label Templates (ontology → grounded format string) ───
 # {s} = subject entity name, {o} = object entity name
@@ -73,13 +70,13 @@ LABEL_TEMPLATES = {
     "/location/location/contains":                        "{s} is a location containing {o}",
     "/people/person/nationality":                         "{s} is a person with nationality {o}",
     "/location/country/capital":                          "{s} is a nation with capital {o}",
-    "/people/person/place_lived":                         "{s} is a person who lived in {o}",
+    "/people/person/place_lived":                         "{s} is a person whose residence was in {o}",
     "/location/administrative_division/country":          "{s} is a location contained in country {o}",
     "/location/country/administrative_divisions":         "{s} is a nation containing {o}",
     "/business/person/company":                           "{s} is a person working at {o}",
     "/location/neighborhood/neighborhood_of":             "{s} is a neighborhood in {o}",
-    "/people/person/place_of_birth":                      "{s} is a person who was born in {o}",
-    "/people/deceased_person/place_of_death":             "{s} is a person who died in {o}",
+    "/people/person/place_of_birth":                      "{s} is a person whose birth was in {o}",
+    "/people/deceased_person/place_of_death":             "{s} is a person whose death was in {o}",
     "/people/person/children":                            "{s} is a person with child {o}",
     "/business/company/place_founded":                    "{s} is a company founded in {o}",
     "/business/company_shareholder/major_shareholder_of": "{s} is an investor in {o}",
@@ -102,12 +99,6 @@ LABEL_MAP_XY = {k: v.format(s="X", o="Y") for k, v in LABEL_TEMPLATES.items()}
 LABEL_MAP_XY_INV = {v: k for k, v in LABEL_MAP_XY.items()}
 
 # ─── Lang map files ───
-LANG_MAP_FILES = {
-    "hi": "hi_map.json",
-    "kn": "kn_map.json",
-    "or": "or_map.json",
-    "tcy": "tcy_map.json",
-}
 
 LANG_TRAIN_FILES = {
     "hi": "hi_train.jsonl",
@@ -126,9 +117,9 @@ LABEL_DESC_BLOCK = """Location relations:
 
 People relations:
 - "[SUB] is a person with nationality [OBJ]" ([OBJ] MUST be a nation/country)
-- "[SUB] is a person who lived in [OBJ]"
-- "[SUB] is a person who died in [OBJ]"
-- "[SUB] is a person who was born in [OBJ]"
+- "[SUB] is a person whose residence was in [OBJ]"
+- "[SUB] is a person whose death was in [OBJ]"
+- "[SUB] is a person whose birth was in [OBJ]"
 - "[SUB] is a person with child [OBJ]"
 - "[SUB] is a person with profession [OBJ]"
 - "[SUB] is a person with religion [OBJ]"
@@ -236,67 +227,10 @@ GOLDEN_EN_DEMOS = [
 ]
 
 
-# ─── Utilities ───
-def load_jsonl(path):
-    with open(path, encoding="utf-8") as f:
-        content = f.read().strip()
-    try:
-        data = json.loads(content)
-        if isinstance(data, list):
-            return data
-        return [data]
-    except json.JSONDecodeError:
-        pass
-    results = []
-    for line in content.splitlines():
-        line = line.strip()
-        if line:
-            try:
-                results.append(json.loads(line))
-            except json.JSONDecodeError:
-                pass
-    return results
-
-
-def _mark_sentence(sentence, em1, em2):
-    """Insert [SUB]/[OBJ] markers around entity mentions in the sentence.
-    Handles overlapping entities (one contains the other) by marking the longer one first.
-    """
-    marked = sentence
-    # If one entity is a substring of the other, mark the longer one first
-    if em1 in em2:
-        marked = marked.replace(em2, f"[OBJ]{em2}[/OBJ]", 1)
-        # Now mark em1 only outside the already-marked span
-        # em1 is inside em2 which is already marked, so find a separate occurrence
-        parts = marked.split(f"[OBJ]{em2}[/OBJ]", 1)
-        if em1 in parts[0]:
-            parts[0] = parts[0].replace(em1, f"[SUB]{em1}[/SUB]", 1)
-            marked = f"[OBJ]{em2}[/OBJ]".join(parts)
-        elif len(parts) > 1 and em1 in parts[1]:
-            parts[1] = parts[1].replace(em1, f"[SUB]{em1}[/SUB]", 1)
-            marked = f"[OBJ]{em2}[/OBJ]".join(parts)
-        else:
-            # em1 only appears inside em2; just mark it there won't work cleanly
-            # Fall back: no em1 marker outside em2
-            pass
-    elif em2 in em1:
-        marked = marked.replace(em1, f"[SUB]{em1}[/SUB]", 1)
-        parts = marked.split(f"[SUB]{em1}[/SUB]", 1)
-        if em2 in parts[0]:
-            parts[0] = parts[0].replace(em2, f"[OBJ]{em2}[/OBJ]", 1)
-            marked = f"[SUB]{em1}[/SUB]".join(parts)
-        elif len(parts) > 1 and em2 in parts[1]:
-            parts[1] = parts[1].replace(em2, f"[OBJ]{em2}[/OBJ]", 1)
-            marked = f"[SUB]{em1}[/SUB]".join(parts)
-    else:
-        # No overlap — order doesn't matter
-        marked = marked.replace(em1, f"[SUB]{em1}[/SUB]", 1)
-        marked = marked.replace(em2, f"[OBJ]{em2}[/OBJ]", 1)
-    return marked
-
-
 def _format_query(sentence, em1, em2):
-    marked = _mark_sentence(sentence, em1, em2)
+    data_point = {"sentText": sentence, "relationMentions": [{"em1Text": em1, "em2Text": em2}]}
+    #add markers to sentence text
+    marked = add_entity_markers(data_point, 0,em1_markers=["[SUB]", "[/SUB]"], e2_markers=["[OBJ]", "[/OBJ]"])
     return f'Sentence: {marked}\nSubject: "{em1}" → Object: "{em2}"'
 
 
@@ -309,46 +243,6 @@ def _format_answer(ontology_label, em1, em2):
     return f"{em1} NA {em2}"
 
 
-def enforce_label(raw_text, em1, em2):
-    """Match grounded output back to ontology label by trying each template."""
-    text = raw_text.strip().strip('"').strip("'").strip()
-
-    # Try exact match against expanded templates
-    for ont_label, template in LABEL_TEMPLATES.items():
-        expected = template.format(s=em1, o=em2)
-        if text == expected:
-            return ont_label
-
-    # Case-insensitive match
-    text_lower = text.lower()
-    for ont_label, template in LABEL_TEMPLATES.items():
-        expected = template.format(s=em1, o=em2).lower()
-        if text_lower == expected:
-            return ont_label
-
-    # Try matching against generic (Subject/Object) labels
-    if text in LABEL_MAP_INV:
-        return LABEL_MAP_INV[text]
-
-    # Strip entity names and try to match the relation pattern
-    # Replace actual entity names with Subject/Object and try matching
-    text_generic = text.replace(em1, "Subject").replace(em2, "Object")
-    if text_generic in LABEL_MAP_INV:
-        return LABEL_MAP_INV[text_generic]
-
-    # Substring match as last resort
-    for generic_label, ont_label in LABEL_MAP_INV.items():
-        if generic_label.lower() in text_lower:
-            return ont_label
-
-    return "NA"
-def load_label_map(path):
-    """Returns {english_ontology_label: lang_label}"""
-    raw = json.load(open(path, encoding="utf-8"))
-    first_key = next(iter(raw))
-    if first_key.startswith("/"):
-        return raw
-    return {v: k for k, v in raw.items()}
 
 
 def get_guided_choices(em1, em2):
@@ -396,19 +290,17 @@ class DemoEngine:
             lang_path = os.path.join(data_dir, LANG_TRAIN_FILES[lang])
             if os.path.exists(lang_path):
                 if lang == "en":
-                    lang_data = load_jsonl(lang_path)
+                    lang_data = load_jsonl2(lang_path)
                 else:
                     lang_data = load_jsonl2(lang_path)
 
-                lmap = None
-                if lang in LANG_MAP_FILES:
-                    map_path = os.path.join(data_dir, LANG_MAP_FILES[lang])
-                    lmap = load_label_map(map_path)
+                lmap=load_label_map(lang)
+
                 self.demos.extend(_flatten_demos(lang_data, label_map=lmap))
 
         # English fill
         en_path = os.path.join(data_dir, "en_sft_dataset", "train.jsonl")
-        en_data = load_jsonl(en_path)
+        en_data = load_jsonl2(en_path)
         self.demos.extend(_flatten_demos(en_data)[:5000])
 
         print(f"Demo pool: {len(self.demos)} + {len(GOLDEN_EN_DEMOS)} golden (k={num_demos}, golden={golden_demos})")

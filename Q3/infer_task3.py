@@ -23,10 +23,9 @@ import json
 import argparse
 import gc
 from tqdm import tqdm
-
+from common import load_jsonl2, add_entity_markers, load_label_map
 from demos import (
-    DemoEngine, LANG_MAP_FILES, LABEL_TEMPLATES,
-    load_label_map, load_jsonl, get_guided_choices,postprocess_label
+    DemoEngine, LABEL_TEMPLATES, get_guided_choices,postprocess_label
 )
 
 
@@ -85,10 +84,7 @@ if __name__ == '__main__':
         raise FileNotFoundError(f"Test file not found: {args.test_file}")
 
     # Label map: english ontology → target lang label
-    if args.lang == "en":
-        en_to_lang = {}
-    else:
-        en_to_lang = load_label_map(os.path.join(args.data_dir, LANG_MAP_FILES[args.lang]))
+    en_to_lang = load_label_map(args.lang)
 
     # Build demo engine
     engine = DemoEngine(
@@ -101,7 +97,7 @@ if __name__ == '__main__':
     # Load test data
     print(f"Loading test data from {args.test_file}...")
     if args.lang == "en":
-        test_data = load_jsonl(args.test_file)[1000:1000+args.max_test_samples]
+        test_data = load_jsonl2(args.test_file)[1000:1000+args.max_test_samples]
     else:
         test_data = load_jsonl2(args.test_file)
     print(f"Test sentences: {len(test_data)}")

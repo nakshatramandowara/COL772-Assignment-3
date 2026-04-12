@@ -6,43 +6,7 @@ import json
 from transformers import AutoTokenizer, AutoModel
 from peft import PeftModel
 import os
-def strip_accents(s):
-    return "".join(c for c in unicodedata.normalize("NFKD", s) if not unicodedata.combining(c))
-def load_jsonl2(path):
-    with open(path, encoding="utf-8") as f:
-        content = f.read().strip()
-    try:
-        data = json.loads(content)
-        if isinstance(data, list):
-            return data
-        return [data]
-    except json.JSONDecodeError:
-        pass
-    results = []
-    for line in content.splitlines():
-        line = line.strip()
-        if line:
-            try:
-                results.append(json.loads(line))
-            except json.JSONDecodeError:
-                pass
-    if results:
-        return results
-    decoder = json.JSONDecoder()
-    idx = 0
-    results = []
-    while idx < len(content):
-        if content[idx] in ' \t\n\r':
-            idx += 1
-            continue
-        try:
-            obj, end_idx = decoder.raw_decode(content, idx)
-            results.append(obj)
-            idx = end_idx
-        except json.JSONDecodeError:
-            idx += 1
-    return results
-
+from common import load_jsonl2, add_entity_markers
 def load_checkpoint(path, device, model_name="Qwen/Qwen2.5-1.5B"):
     tok = AutoTokenizer.from_pretrained(os.path.join(path, "tokenizer"),local_files_only=True)
     tok.pad_token = tok.eos_token
@@ -64,29 +28,6 @@ def load_checkpoint(path, device, model_name="Qwen/Qwen2.5-1.5B"):
     clf.classifier.load_state_dict(head_ckpt["classifier"])
     return clf, tok, label2id
 
-def add_entity_markers(data_point, index):
-    text = data_point["sentText"]
-    e1 = data_point["relationMentions"][index]["em1Text"]
-    e2 = data_point["relationMentions"][index]["em2Text"]
-
-    if e1 not in text or e2 not in text:
-        text, e1, e2 = strip_accents(text), strip_accents(e1), strip_accents(e2)
-
-    placeholder = "§§ENT*ITY§§"
-    if e1 in e2:
-        text = text.replace(e2, placeholder, 1)
-        text = text.replace(e1, f"[EM1]{e1}[/EM1]", 1)
-        text = text.replace(placeholder, f"[EM2]{e2}[/EM2]")
-    elif e2 in e1:
-        text = text.replace(e1, placeholder, 1)
-        text = text.replace(e2, f"[EM2]{e2}[/EM2]", 1)
-        text = text.replace(placeholder, f"[EM1]{e1}[/EM1]")
-    else:
-        text = text.replace(e1, f"[EM1]{e1}[/EM1]", 1)
-        text = text.replace(e2, f"[EM2]{e2}[/EM2]", 1)
-
-    return text + "<end_of_text>"
-
 
 class REDataset(Dataset):
     def __init__(self, examples, tokenizer, label2id, max_length, label_map=None, name=""):
@@ -94,7 +35,7 @@ class REDataset(Dataset):
         end_id = tokenizer.convert_tokens_to_ids("<end_of_text>")
         items = [(ex, j) for ex in examples for j in range(len(ex["relationMentions"]))]
 
-        marked_texts = [add_entity_markers(ex, j) for ex, j in items]
+        marked_texts = [add_entity_markers(ex, j,e1_markers=["[EM1]","[/EM1]"], e2_markers=["[EM2]","[/EM2]"],suffix="<end_of_text>") for ex, j in items]
 
         labels = []
         for ex, j in items:

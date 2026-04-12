@@ -5,12 +5,8 @@ from peft import PeftModel
 import torch
 import json
 import argparse
-from train import add_entity_markers, SHORT_TO_LABEL
-import sys
-
-# Adds the parent directory (A) to the search path
-sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from Q1.util import load_jsonl2
+from train import SHORT_TO_LABEL
+from common import load_jsonl2, add_entity_markers, load_label_map
 
 
 # ─── Args ───
@@ -19,16 +15,9 @@ parser.add_argument("--lang", type=str, required=True, choices=["en", "hi", "kn"
 parser.add_argument("--test_path", type=str, required=True)
 parser.add_argument("--output_dir", type=str, default="output_q2")
 parser.add_argument("--batch_size", type=int, default=32)
-parser.add_argument("--map_path", type=str, default=None)
+# parser.add_argument("--map_path", type=str, default=None)
 args = parser.parse_args()
-if args.map_path:
-    LANG_LABEL_MAP = json.load(open(args.map_path))
-else:
-    if(args.lang != "en"):
-        LANG_LABEL_MAP = json.load(open(f"sft_dataset/{args.lang}_map.json"))
-    else:
-        LANG_LABEL_MAP = {}
-
+LANG_LABEL_MAP=load_label_map(args.lang) 
 model_name = "Qwen/Qwen2.5-1.5B"
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
@@ -48,11 +37,6 @@ model = PeftModel.from_pretrained(model, f"{args.output_dir}/re_adapter")
 model = model.to(device).eval()
 
 VALID_LABELS = list(SHORT_TO_LABEL.keys()) 
-
-LANG_LABEL_MAP = {}
-if args.lang != "en":
-    LANG_LABEL_MAP = json.load(open(f"sft_dataset/{args.lang}_map.json"))
-
 
 # ─── Constrained decoding trie ───
 class LabelTrie:

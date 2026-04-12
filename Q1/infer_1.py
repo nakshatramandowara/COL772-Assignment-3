@@ -6,16 +6,11 @@ import json
 import argparse
 import os
 import torch
-from util import add_entity_markers, load_jsonl2,load_checkpoint
+from common import add_entity_markers, load_jsonl2,load_label_map
+from util import load_checkpoint
 
-LANG_MAP_FILES = {
-    "hi": "hi_map.json",
-    "kn": "kn_map.json",
-    "or": "or_map.json",
-    "tcy": "tcy_map.json",
-}
+
 MAX_LENGTHS = {"en": 156, "hi": 400, "kn": 512, "or": 512, "tcy": 512}
-
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
@@ -35,13 +30,8 @@ if __name__ == "__main__":
     clf.eval()
     id2label = {v: k for k, v in label2id.items()}
     print(f"Model loaded. Classes: {len(label2id)}")
-
     # Label map: english → target language
-    en_to_lang = {}
-    if args.lang in LANG_MAP_FILES:
-        map_path = os.path.join(args.data_dir, LANG_MAP_FILES[args.lang])
-        if os.path.exists(map_path):
-            en_to_lang = json.load(open(map_path))
+    en_to_lang = load_label_map(args.lang) #will return {} for english, and the reverse map for other languages
 
     # Special token ids for position extraction
     em2_close_id = tokenizer.convert_tokens_to_ids("[/EM2]")
