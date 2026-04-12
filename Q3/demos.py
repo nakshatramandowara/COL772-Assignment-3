@@ -49,6 +49,7 @@ def postprocess_label(en_label, em1, em2):
         return "/location/location/contains"
     # nation with capital → location containing if subject isn't a country
     if en_label == "/location/country/capital" and em1 not in COUNTRIES:
+        print("Swap")
         return "/location/location/contains"
     # nationality → place_lived if object isn't a country
     if en_label == "/people/person/nationality" and em2 not in COUNTRIES:
