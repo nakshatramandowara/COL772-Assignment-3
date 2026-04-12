@@ -76,7 +76,7 @@ LABEL_TEMPLATES = {
     "/location/country/capital":                          "{s} is a nation with capital {o}",
     "/location/country/administrative_divisions":         "{s} is a nation containing {o}",
     "/location/administrative_division/country":          "{s} is a location contained within nation {o}",
-    "/location/capital/country":                           "{s} is the capital city of {o}",
+    "/location/capital/country":                           "{s} is {o}'s capital",
     "/location/neighborhood/neighborhood_of":             "{s} is a neighborhood in {o}",
 
     "/people/person/nationality":                         "{s} is a person whose nationality is {o}",
@@ -123,7 +123,7 @@ LABEL_DESC_BLOCK = """Location relations:
 - "[SUB] is a nation with capital [OBJ]" ([SUB] must be a nation)
 - "[SUB] is a nation containing [OBJ]" ([SUB] must be a nation)
 - "[SUB] is a location contained within nation [OBJ]" ([OBJ] must be a nation) 
-- "[SUB] is the capital city of [OBJ]" ([OBJ] must be a country)
+- "[SUB] is [OBJ]'s capital" ([OBJ] must be a country)
 - "[SUB] is a neighborhood in [OBJ]"
 
 
@@ -179,7 +179,7 @@ Output: John is a person whose death was in London (death is more specific than 
 
 Example: Subject="Beijing", Object="China"
 Sentence: "What China might do is a total wild card that we have put in Beijing's hands."
-Output: Beijing is the capital city of China (The order is swapped compared to before)
+Output: Beijing is China's capital (The order is swapped compared to before)
 
 Output ONLY the relation with actual entity names, nothing else."""
 
