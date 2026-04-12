@@ -126,11 +126,11 @@ People relations:
 - "[SUB] is a person whose residence was in [OBJ]"
 - "[SUB] is a person whose death was in [OBJ]"
 - "[SUB] is a person whose birth was in [OBJ]"
-- "[SUB] is a person who works for [OBJ]"
 - "[SUB] is a person whose child is [OBJ]"
-- "[SUB] is a person who works as [OBJ]"
 - "[SUB] is a person whose religion is [OBJ]"
 - "[SUB] is a person whose ethnicity is [OBJ]"
+- "[SUB] is a person who works for [OBJ]"
+- "[SUB] is a person who works as [OBJ]"
 - "[SUB] is a person whose investment is in [OBJ]"
 
 
