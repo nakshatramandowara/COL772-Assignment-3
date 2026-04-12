@@ -74,7 +74,7 @@ LABEL_TEMPLATES = {
     "/people/person/nationality":                         "{s} is a person with nationality {o}",
     "/location/country/capital":                          "{s} is a nation with capital {o}",
     "/people/person/place_lived":                         "{s} is a person who lived in {o}",
-    "/location/administrative_division/country":          "{s} is a location in country {o}",
+    "/location/administrative_division/country":          "{s} is a location contained in country {o}",
     "/location/country/administrative_divisions":         "{s} is a nation containing {o}",
     "/business/person/company":                           "{s} is a person working at {o}",
     "/location/neighborhood/neighborhood_of":             "{s} is a neighborhood in {o}",
@@ -120,7 +120,7 @@ LABEL_DESC_BLOCK = """Location relations:
 - "[SUB] is a location containing [OBJ]"
 - "[SUB] is a nation with capital [OBJ]" ([SUB] must be a nation)
 - "[SUB] is a nation containing [OBJ]" ([SUB] must be a nation)
-- "[SUB] is a location in country [OBJ]" ([OBJ] must be a country)
+- "[SUB] is a location contained in country [OBJ]" ([OBJ] must be a country)
 - "[SUB] is a neighborhood in [OBJ]"
 - "[SUB] is a location hosting team [OBJ]"
 
