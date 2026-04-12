@@ -75,7 +75,7 @@ LABEL_TEMPLATES = {
     "/location/location/contains":                        "{s} is a location containing {o}",
     "/location/country/capital":                          "{s} is a nation with capital {o}",
     "/location/country/administrative_divisions":         "{s} is a nation containing {o}",
-    "/location/administrative_division/country":          "{s} is a location contained in nation {o}",
+    "/location/administrative_division/country":          "{s} is a location contained within nation {o}",
     "/location/capital/country":                           "{s} is the capital city of {o}",
     "/location/neighborhood/neighborhood_of":             "{s} is a neighborhood in {o}",
 
