@@ -288,6 +288,13 @@ def enforce_label(raw_text, em1, em2):
             return ont_label
 
     return "NA"
+def load_label_map(path):
+    """Returns {english_ontology_label: lang_label}"""
+    raw = json.load(open(path, encoding="utf-8"))
+    first_key = next(iter(raw))
+    if first_key.startswith("/"):
+        return raw
+    return {v: k for k, v in raw.items()}
 
 
 def get_guided_choices(em1, em2):
@@ -342,13 +349,7 @@ class DemoEngine:
                 lmap = None
                 if lang in LANG_MAP_FILES:
                     map_path = os.path.join(data_dir, LANG_MAP_FILES[lang])
-                    if os.path.exists(map_path):
-                        raw_map = json.load(open(map_path, encoding="utf-8"))
-                        first_key = next(iter(raw_map))
-                        if first_key.startswith("/"):
-                            lmap = {v: k for k, v in raw_map.items()}
-                        else:
-                            lmap = dict(raw_map)
+                    lmap = load_label_map(map_path)
                 self.demos.extend(_flatten_demos(lang_data, label_map=lmap))
 
         # English fill
