@@ -13,7 +13,7 @@ from common import load_jsonl2, add_entity_markers, load_label_map
 parser = argparse.ArgumentParser()
 parser.add_argument("--lang", type=str, required=True, choices=["en", "hi", "kn", "or", "tcy"])
 parser.add_argument("--test_path", type=str, required=True)
-parser.add_argument("--output_dir", type=str, default="output_q2")
+parser.add_argument("--output_dir", type=str, default="output")
 parser.add_argument("--batch_size", type=int, default=32)
 # parser.add_argument("--map_path", type=str, default=None)
 args = parser.parse_args()
