@@ -78,9 +78,9 @@ LABEL_TEMPLATES = {
     "/people/deceased_person/place_of_death":             "{s} is a person whose death was in {o}",
     "/people/person/place_of_birth":                      "{s} is a person whose birth was in {o}",
     "/people/person/children":                            "{s} is a person whose child is {o}",
-    "/people/person/profession":                          "{s} is a person whose profession is {o}",
+    "/people/person/profession":                          "{s} is a person who works as {o}",
     "/people/person/religion":                            "{s} is a person whose religion is {o}",
-    "/business/person/company":                           "{s} is a person whose workplace is {o}",
+    "/business/person/company":                           "{s} is a person who works for {o}",
     "/people/person/ethnicity":                           "{s} is a person whose ethnicity is {o}",
     "/business/company_shareholder/major_shareholder_of": "{s} is a person whose investment is in {o}",
 
