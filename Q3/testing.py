@@ -37,6 +37,10 @@ TEST_EXAMPLES = [
        "em1": "Bill Gates",
        "em2": "Microsoft",
        "label": "/business/person/company"},
+       {"sentence": "The document , details of which were broadcast Wednesday night on BBC television , was quoted as saying that indirectly , Pakistan , through the security agency , '' has been supporting terrorism and extremism , whether in London on 7 , '' the date when suicide bombers attacked three subway trains and a double-decker bus last year , or in Afghanistan or Iraq . ",
+      "em1": "BBC",
+      "em2": "London",
+      "label": "/business/company/place_founded"},
 ]
 
 
