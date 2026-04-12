@@ -68,29 +68,35 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 # {s} = subject entity name, {o} = object entity name
 LABEL_TEMPLATES = {
     "/location/location/contains":                        "{s} is a location containing {o}",
-    "/people/person/nationality":                         "{s} is a person with nationality {o}",
     "/location/country/capital":                          "{s} is a nation with capital {o}",
-    "/people/person/place_lived":                         "{s} is a person whose residence was in {o}",
-    "/location/administrative_division/country":          "{s} is a location contained in country {o}",
     "/location/country/administrative_divisions":         "{s} is a nation containing {o}",
-    "/business/person/company":                           "{s} is a person who works for {o}",
+    "/location/administrative_division/country":          "{s} is a location contained in country {o}",
     "/location/neighborhood/neighborhood_of":             "{s} is a neighborhood in {o}",
-    "/people/person/place_of_birth":                      "{s} is a person whose birth was in {o}",
+    "/people/person/nationality":                         "{s} is a person with nationality {o}",
+
+    "/people/person/place_lived":                         "{s} is a person whose residence was in {o}",
     "/people/deceased_person/place_of_death":             "{s} is a person whose death was in {o}",
+    "/people/person/place_of_birth":                      "{s} is a person whose birth was in {o}",
     "/people/person/children":                            "{s} is a person with child {o}",
-    "/business/company/place_founded":                    "{s} is a company founded in {o}",
-    "/business/company_shareholder/major_shareholder_of": "{s} is an investor in {o}",
-    "/business/company/major_shareholders":               "{s} is a company with investor {o}",
-    "/sports/sports_team_location/teams":                 "{s} is a location hosting team {o}",
-    "/sports/sports_team/location":                       "{s} is a team playing in {o}",
+    "/people/person/profession":                          "{s} is a person with profession {o}",
     "/people/person/religion":                            "{s} is a person with religion {o}",
-    "/people/ethnicity/geographic_distribution":          "{s} is an ethnicity found in {o}",
+    "/people/person/ethnicity":                           "{s} is a person with ethnicity {o}",
+
     "/business/company/founders":                         "{s} is a company founded by {o}",
     "/business/company/advisors":                         "{s} is a company with advisor {o}",
     "/business/company/industry":                         "{s} is a company in industry {o}",
-    "/people/person/ethnicity":                           "{s} is a person with ethnicity {o}",
+    "/business/person/company":                           "{s} is a person who works for {o}",
+    "/business/company/place_founded":                    "{s} is a company founded in {o}",
+    "/business/company_shareholder/major_shareholder_of": "{s} is an investor in {o}",
+    "/business/company/major_shareholders":               "{s} is a company with investor {o}",
+    
+    "/sports/sports_team_location/teams":                 "{s} is a location hosting team {o}",
+    "/sports/sports_team/location":                       "{s} is a team playing in {o}",
+    
+    
+    "/people/ethnicity/geographic_distribution":          "{s} is an ethnicity found in {o}",
     "/people/ethnicity/people":                           "{s} is an ethnicity of person {o}",
-    "/people/person/profession":                          "{s} is a person with profession {o}",
+    
     
 }
 
@@ -113,7 +119,7 @@ LABEL_DESC_BLOCK = """Location relations:
 - "[SUB] is a nation containing [OBJ]" ([SUB] must be a nation)
 - "[SUB] is a location contained in country [OBJ]" ([OBJ] must be a country)
 - "[SUB] is a neighborhood in [OBJ]"
-- "[SUB] is a location hosting team [OBJ]"
+
 
 People relations:
 - "[SUB] is a person with nationality [OBJ]" ([OBJ] MUST be a nation/country)
@@ -136,6 +142,7 @@ Business relations:
 
 Sports relations:
 - "[SUB] is a team playing in [OBJ]"
+- "[SUB] is a location hosting team [OBJ]"
 
 Ethnicity relations:
 - "[SUB] is an ethnicity of person [OBJ]"
