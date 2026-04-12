@@ -69,7 +69,7 @@ LABEL_DESC_BLOCK = """Location relations:
 - "[SUB] is a location containing [OBJ]"
 - "[SUB] is a nation with capital [OBJ]" ([SUB] must be a nation)
 - "[SUB] is a nation containing [OBJ]" ([SUB] must be a nation)
-- "[SUB] is a location in nation [OBJ]" ([OBJ] must be a nation)
+- "[SUB] is a location in country [OBJ]" ([OBJ] must be a country)
 - "[SUB] is a neighborhood in [OBJ]"
 - "[SUB] is a location hosting team [OBJ]"
 
