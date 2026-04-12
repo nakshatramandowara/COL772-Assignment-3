@@ -19,7 +19,7 @@ TEST_EXAMPLES = [
      "label": "/location/country/capital"},
     {"sentence": "Martin , the district attorney for Lehigh County in Pennsylvania , said that after his office 's review of the records , he was satisfied with Mr. Cullen 's denials .",
       "em1": "Pennsylvania",
-      "em2": "Lehigh County",
+      "em2": "Lehigh",
       "label": "/location/location/contains"},
     {"sentence": "In one of the many lawsuits I.P.A. has been involved in , for example , the company filed papers saying it '' holds honors '' from former Presidents Clinton , Bush and Gerald Ford , Mrs. Clinton and former Senator Bob Dole of Kansas .",
       "em1": "Bob Dole",
