@@ -21,10 +21,10 @@ from Q1.util import load_jsonl2
 LABEL_TEMPLATES = {
     "/location/location/contains":                        "{s} is a location containing {o}",
     "/people/person/nationality":                         "{s} is a person with nationality {o}",
-    "/location/country/capital":                          "{s} is a country with capital {o}",
+    "/location/country/capital":                          "{s} is a nation with capital {o}",
     "/people/person/place_lived":                         "{s} is a person who lived in {o}",
-    "/location/administrative_division/country":          "{s} is in country {o}",
-    "/location/country/administrative_divisions":         "{s} is a country with subdivision {o}",
+    "/location/administrative_division/country":          "{s} is a location in country {o}",
+    "/location/country/administrative_divisions":         "{s} is a nation with subdivision {o}",
     "/business/person/company":                           "{s} is a person working at {o}",
     "/location/neighborhood/neighborhood_of":             "{s} is a neighborhood in {o}",
     "/people/person/place_of_birth":                      "{s} is a person who was born in {o}",
@@ -67,9 +67,9 @@ LANG_TRAIN_FILES = {
 
 LABEL_DESC_BLOCK = """Location relations:
 - "X is a location containing Y"
-- "X is a country with capital Y" (X must be a country, Y is its capital city)
-- "X is a country with subdivision Y" (X must be a country, Y is a subdivision in X)
-- "X is in country Y" (X is a city/state/province/region, Y must be a country)
+- "X is a nation with capital Y" (X must be a nation, Y is its capital city)
+- "X is a nation with subdivision Y" (X must be a nation, Y is a subdivision in X)
+- "X is a location in country Y" (X is a city/state/province/region, Y must be a country)
 - "X is a neighborhood in Y" (X is a neighborhood, Y is the city/area)
 - "X is a location hosting team Y" (X is a city/region, Y is a team)
 
@@ -77,7 +77,7 @@ People relations:
 - "X is a person with nationality Y" (Y MUST be a nation/country, not a city/region)
 - "X is a person who lived in Y"
 - "X is a person who died in Y"
-- "X is a person who wasborn in Y"
+- "X is a person who was born in Y"
 - "X is a person with child Y"
 - "X is a person with profession Y"
 - "X is a person with religion Y"
@@ -108,13 +108,13 @@ IMPORTANT: The relation is DIRECTIONAL — always from Subject to Object. Pay cl
 Below are the valid relation patterns, where X = Subject entity name and Y = Object entity name:
 {LABEL_DESC_BLOCK}
 In your output, replace X with the Subject's name and Y with the Object's name.
-Example: Subject="USA", Object="Texas" → "USA contains location Texas"
-Example: Subject="Texas", Object="USA" → "Texas is city/state/province of USA"
-Example: Subject="France", Object="Paris" → "France has capital as Paris"
-Example: Subject="Paris", Object="France" → "Paris is city/state/province of France"
+Example: Subject="USA", Object="Texas" → "USA is a location containing Texas"
+Example: Subject="Texas", Object="USA" → "Texas is a location in country USA"
+Example: Subject="France", Object="Paris" → "France is a nation with capital Paris"
+Example: Subject="Paris", Object="France" → "Paris is a location in country France"
 
 SPECIFICITY: When multiple relations could apply, choose the most specific one.
-Example: Subject="China", Object="Beijing" → "China has capital as Beijing" (more specific than "China contains location Beijing")
+Example: Subject="China", Object="Beijing" → "China is a nation with capital Beijing" (more specific than "China contains location Beijing")
 
 Output ONLY the relation with actual entity names, nothing else."""
 
