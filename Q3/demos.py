@@ -361,14 +361,18 @@ class DemoEngine:
         print(f"Demo pool: {len(self.demos)} + {len(GOLDEN_EN_DEMOS)} golden (k={num_demos}, golden={golden_demos})")
 
         # TF-IDF index on raw sentences (no markers — keeps index clean)
-        self.sentences = [d["sentence"] for d in self.demos]
+        self.sentences = [
+            f"{d['em1']} {d['em2']} {d['em1']} {d['em2']} {d['sentence']}"
+            for d in self.demos
+]
         self.vectorizer = TfidfVectorizer(
             analyzer="char_wb", ngram_range=(2, 4), max_features=50000
         )
         self.tfidf_matrix = self.vectorizer.fit_transform(self.sentences)
 
-    def retrieve(self, query_sent, k=10, max_per_label=1):
-        q_vec = self.vectorizer.transform([query_sent])
+    def retrieve(self, query_sent, em1, em2, k=10, max_per_label=1):
+        query=f"{em1} {em2} {em1} {em2} {query_sent}"
+        q_vec = self.vectorizer.transform([query])
         scores = (self.tfidf_matrix @ q_vec.T).toarray().ravel()
         top_idx = np.argsort(scores)[::-1]
 
@@ -385,7 +389,7 @@ class DemoEngine:
         return selected
 
     def build_prompt(self, sentence, em1, em2):
-        retrieved = self.retrieve(sentence, k=self.num_demos - self.golden_demos)
+        retrieved = self.retrieve(sentence,em1,em2,k=self.num_demos - self.golden_demos)
         golden = random.sample(GOLDEN_EN_DEMOS, min(self.golden_demos, len(GOLDEN_EN_DEMOS)))
         all_demos = golden + retrieved
 
