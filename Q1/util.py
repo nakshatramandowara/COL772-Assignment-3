@@ -3,7 +3,9 @@ from torch import nn
 import torch
 import unicodedata
 import json
-
+from transformers import AutoTokenizer, AutoModel
+from peft import PeftModel
+import os
 def strip_accents(s):
     return "".join(c for c in unicodedata.normalize("NFKD", s) if not unicodedata.combining(c))
 def load_jsonl2(path):
@@ -41,7 +43,7 @@ def load_jsonl2(path):
             idx += 1
     return results
 
-def load_checkpoint(path, device):
+def load_checkpoint(path, device, model_name="Qwen/Qwen2.5-1.5B"):
     tok = AutoTokenizer.from_pretrained(os.path.join(path, "tokenizer"))
     tok.pad_token = tok.eos_token
     tok.padding_side = "right"
@@ -53,13 +55,14 @@ def load_checkpoint(path, device):
     head_type = head_ckpt.get("head_type", "linear")
     clf = QwenClassifier(
         lora_model, base.config.hidden_size,
-        num_classes=len(label2id), new_token_ids=head_ckpt["new_token_ids"], tokenizer=tok,
+        num_classes=len(label2id),
+        new_token_ids=head_ckpt["new_token_ids"],
+        tokenizer=tok,
         head_type=head_type,
     ).to(device)
     clf.new_embeds.load_state_dict(head_ckpt["new_embeds"])
     clf.classifier.load_state_dict(head_ckpt["classifier"])
     return clf, tok, label2id
-
 
 def add_entity_markers(data_point, index):
     text = data_point["sentText"]
