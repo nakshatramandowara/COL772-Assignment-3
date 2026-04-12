@@ -292,7 +292,7 @@ if __name__ == "__main__":
                         help="Number of examples to show per selected class (default: 10)")
     parser.add_argument("--class", dest="classes", action="append", default=None,
                         help="Full label of a class to analyze. Repeat for multiple classes.")
-    parser.add_argument("--start", type=int, default=0,)
+    parser.add_argument("--start", type=int, default=0)
 
     args = parser.parse_args()
 
