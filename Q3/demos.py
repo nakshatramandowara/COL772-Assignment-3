@@ -22,9 +22,9 @@ LABEL_TEMPLATES = {
     "/location/location/contains":                        "{s} contains location {o}",
     "/people/person/nationality":                         "{s} is a citizen of country {o}",
     "/location/country/capital":                          "{s} has capital as {o}",
-    "/people/person/place_lived":                         "{s} lived in {o}",
+    "/people/person/place_lived":                         "{s} has lived in {o}",
     "/location/administrative_division/country":          "{s} is city/state/province of {o}",
-    "/location/country/administrative_divisions":         "{s} has subdivision {o}",
+    "/location/country/administrative_divisions":         "{s} is a country with subdivision {o}",
     "/business/person/company":                           "{s} works at {o}",
     "/location/neighborhood/neighborhood_of":             "{s} is a neighborhood in {o}",
     "/people/person/place_of_birth":                      "{s} was born in {o}",
@@ -32,11 +32,11 @@ LABEL_TEMPLATES = {
     "/business/company/founders":                         "{s} was founded by {o}",
     "/people/person/children":                            "{s} is parent of {o}",
     "/business/company/place_founded":                    "{s} was founded in {o}",
-    "/business/company_shareholder/major_shareholder_of": "{s} invests in {o}",
+    "/business/company_shareholder/major_shareholder_of": "{s} is an investor in {o}",
     "/business/company/major_shareholders":               "{s} has investor {o}",
     "/sports/sports_team_location/teams":                 "{s} hosts team {o}",
     "/sports/sports_team/location":                       "{s} plays in {o}",
-    "/people/person/religion":                            "{s} follows religion {o}",
+    "/people/person/religion":                            "{s} has religion {o}",
     "/people/ethnicity/geographic_distribution":          "{s} is ethnicity found in {o}",
     "/business/company/advisors":                         "{s} has advisor {o}",
     "/people/person/ethnicity":                           "{s} has ethnicity {o}",
@@ -68,24 +68,24 @@ LABEL_DESC_BLOCK = """Location relations:
 - "X contains location Y"
 - "X has capital as Y" (X must be a country, Y is its capital city)
 - "X is city/state/province of Y" (X is a subdivision, Y must be a country)
-- "X has subdivision Y" (X must be a country, Y is a subdivision in X)
+- "X is a country with subdivision Y" (X must be a country, Y is a subdivision in X)
 - "X is a neighborhood in Y" (X is a neighborhood, Y is the city/area)
 
 People relations:
 - "X is a citizen of country Y" (Y MUST be a nation/country, not a city/region)
-- "X lived in Y"
+- "X has lived in Y"
 - "X was born in Y"
 - "X died in Y"
 - "X is parent of Y"
 - "X has profession as Y"
-- "X follows religion Y"
+- "X has religion Y"
 
 Business relations:
 - "X works at Y"
 - "X was founded by Y"
 - "X was founded in Y"
 - "X has investor Y" (Y is a person that invests in company X)
-- "X invests in Y"
+- "X is an investor in Y"
 - "X has advisor Y"
 - "X is in industry Y"
 
