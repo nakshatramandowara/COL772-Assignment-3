@@ -96,8 +96,7 @@ LABEL_TEMPLATES = {
     
     "/people/ethnicity/geographic_distribution":          "{s} is an ethnicity found in {o}",
     "/people/ethnicity/people":                           "{s} is an ethnicity of person {o}",
-    
-    
+
 }
 
 # Generic X/Y versions for the label handbook in system prompt

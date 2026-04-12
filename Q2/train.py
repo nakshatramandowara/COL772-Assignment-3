@@ -92,11 +92,11 @@ if __name__ == '__main__':
 
     # Per-language configs: (batch_size, max_length, train_path, map_path, val_ratio)
     LANG_CONFIG = {
-        "en":  {"bs": 10, "ml": 192, "train": "sft_dataset/en_sft_dataset/train.jsonl", "val": "sft_dataset/en_sft_dataset/valid.jsonl", "map": None, "val_ratio": None},
+        "en":  {"bs": 10, "ml": 192, "train": "en_sft_dataset/train.jsonl", "val": "en_sft_dataset/valid.jsonl", "map": None, "val_ratio": None},
         "hi":  {"bs": 5, "ml": 448, "train": "sft_dataset/hi_train.jsonl",   "val_ratio": 0.2},
         "kn":  {"bs": 5,  "ml": 532, "train": "sft_dataset/kn_train.jsonl",   "val_ratio": 0.2},
         "or":  {"bs": 5,  "ml": 552, "train": "sft_dataset/or_train.jsonl",  "val_ratio": 0.2},
-        "tcy": {"bs": 5,  "ml": 512, "train": "sft_dataset/tcy_train.jsonl", "val_ratio": 0.2},
+        "tcy": {"bs": 5,  "ml": 512, "train": "sft_dataset/tcy_val.jsonl", "val_ratio": 0.2},
     }
     
 
@@ -289,7 +289,7 @@ if __name__ == '__main__':
 
     for lang, cfg in LANG_CONFIG.items():
         # Load label map
-        label_map = load_label_map(cfg["map"], lang)   
+        label_map = load_label_map(lang)   
 
         # Load and split data
         if cfg.get("val"):  # English has explicit val split

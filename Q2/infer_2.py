@@ -65,10 +65,7 @@ trie = LabelTrie(VALID_LABELS, tokenizer)
 
 
 def short_to_output_label(short_label):
-    if short_label == "NA":
-        en_label = "NA"
-    else:
-        en_label = SHORT_TO_LABEL.get(short_label, "NA")
+    en_label = SHORT_TO_LABEL.get(short_label, "NA")
     if args.lang == "en":
         return en_label
     return LANG_LABEL_MAP.get(en_label, en_label)
@@ -83,7 +80,7 @@ print(f"Loaded {len(test_data)} test sentences for lang={args.lang}")
 prompts = []
 for si, dp in enumerate(test_data):
     for ri in range(len(dp["relationMentions"])):
-        marked = add_entity_markers(dp, ri)
+        marked = add_entity_markers(dp, ri, e1_markers=["@","@"], e2_markers=["#", "#"])
         prompt = f"Sentence: {marked}\nRelation:"
         prompts.append((si, ri, prompt))
 
@@ -96,11 +93,11 @@ for batch_start in range(0, len(prompts), args.batch_size):
 
     encodings = tokenizer(texts, return_tensors="pt", padding=True, truncation=True, max_length=512).to(device)
 
-    # Track per-sample prompt length for trie walk
-    prompt_lengths = []
-    for text in texts:
-        ids = tokenizer.encode(text, return_tensors="pt")
-        prompt_lengths.append(ids.shape[1])
+    # # Track per-sample prompt length for walk
+    # prompt_lengths = []
+    # for text in texts:
+    #     ids = tokenizer.encode(text, return_tensors="pt")
+    #     prompt_lengths.append(ids.shape[1])
 
     # With left-padding, all prompts end at the same position.
     # But input_ids include padding, so prompt_length in the padded tensor
