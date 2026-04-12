@@ -21,7 +21,7 @@ from Q1.util import load_jsonl2
 LABEL_TEMPLATES = {
     "/location/location/contains":                        "{s} contains location {o}",
     "/people/person/nationality":                         "{s} is a citizen of country {o}",
-    "/location/country/capital":                          "{s}'s capital is {o}",
+    "/location/country/capital":                          "{s} has capital as {o}",
     "/people/person/place_lived":                         "{s} lived in {o}",
     "/location/administrative_division/country":          "{s} is city/state/province of {o}",
     "/location/country/administrative_divisions":         "{s} has subdivision {o}",
@@ -41,7 +41,7 @@ LABEL_TEMPLATES = {
     "/business/company/advisors":                         "{s} has advisor {o}",
     "/people/person/ethnicity":                           "{s} has ethnicity {o}",
     "/people/ethnicity/people":                           "{s} is the ethnicity of {o}",
-    "/people/person/profession":                          "{s}'s profession is {o}",
+    "/people/person/profession":                          "{s} has profession as {o}",
     "/business/company/industry":                         "{s} is in industry {o}",
 }
 
@@ -66,7 +66,7 @@ LANG_TRAIN_FILES = {
 
 LABEL_DESC_BLOCK = """Location relations:
 - "X contains location Y"
-- "X's capital is Y" (X must be a country, Y is its capital city)
+- "X has capital as Y" (X must be a country, Y is its capital city)
 - "X is city/state/province of Y" (X is a subdivision, Y must be a country)
 - "X has subdivision Y" (X must be a country, Y is a subdivision in X)
 - "X is a neighborhood in Y" (X is a neighborhood, Y is the city/area)
@@ -77,7 +77,7 @@ People relations:
 - "X was born in Y"
 - "X died in Y"
 - "X is parent of Y"
-- "X's profession is Y"
+- "X has profession as Y"
 - "X follows religion Y"
 
 Business relations:
@@ -109,11 +109,11 @@ Below are the valid relation patterns, where X = Subject entity name and Y = Obj
 In your output, replace X with the Subject's name and Y with the Object's name.
 Example: Subject="USA", Object="Texas" → "USA contains location Texas"
 Example: Subject="Texas", Object="USA" → "Texas is city/state/province of USA"
-Example: Subject="France", Object="Paris" → "France's capital is Paris"
+Example: Subject="France", Object="Paris" → "France has capital as Paris"
 Example: Subject="Paris", Object="France" → "Paris is city/state/province of France"
 
 SPECIFICITY: When multiple relations could apply, choose the most specific one.
-Example: Subject="China", Object="Beijing" → "China's capital is Beijing" (more specific than "China contains location Beijing")
+Example: Subject="China", Object="Beijing" → "China has capital as Beijing" (more specific than "China contains location Beijing")
 
 Output ONLY the relation with actual entity names, nothing else."""
 
