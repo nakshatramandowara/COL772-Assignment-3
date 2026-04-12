@@ -30,7 +30,7 @@ TEST_EXAMPLES = [
 
 # ─── Build prompt ───
 if __name__ == '__main__':
-    engine = DemoEngine(lang="en", data_dir="sft_dataset", num_demos=10, golden_demos=2)
+    engine = DemoEngine(lang="en", data_dir="sft_dataset", num_demos=11, golden_demos=5)
 
     all_messages = []
     all_choices = []
