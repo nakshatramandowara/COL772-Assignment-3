@@ -41,6 +41,18 @@ TEST_EXAMPLES = [
       "em1": "BBC",
       "em2": "London",
       "label": "/business/company/place_founded"},
+      {"sentence": "Brokers in Hong Kong and New York entertain themselves by predicting the year in which China 's gross domestic product will outstrip that of the United States .",
+       "em1": "Hong Kong",
+       "em2": "China",
+       "label": "/location/administrative_division/country"},
+      {"sentence": "What China might do with all its U.S. T-bills in the event of a clash over Taiwan is a total wild card that we have put in Beijing 's hands .",
+       "em1": "Beijing",
+       "em2": "China",
+       "label": "/location/administrative_division/country"},
+       {"sentence": "Jason Rhoades , the Los Angeles sculptor who garnered international renown for his audacious , wildly diversified , morally provocative installations , died suddenly on Tuesday after being taken ill at his home .",
+        "em1": "Jason Rhoades",
+        "em2": "Los Angeles",
+        "label": "/people/deceased_person/place_of_death"},
 ]
 
 
