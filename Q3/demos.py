@@ -24,7 +24,7 @@ LABEL_TEMPLATES = {
     "/location/country/capital":                          "{s} is a nation with capital {o}",
     "/people/person/place_lived":                         "{s} is a person who lived in {o}",
     "/location/administrative_division/country":          "{s} is a location in country {o}",
-    "/location/country/administrative_divisions":         "{s} is a nation with subdivision {o}",
+    "/location/country/administrative_divisions":         "{s} is a nation containing {o}",
     "/business/person/company":                           "{s} is a person working at {o}",
     "/location/neighborhood/neighborhood_of":             "{s} is a neighborhood in {o}",
     "/people/person/place_of_birth":                      "{s} is a person who was born in {o}",
@@ -68,8 +68,8 @@ LANG_TRAIN_FILES = {
 LABEL_DESC_BLOCK = """Location relations:
 - "[SUB] is a location containing [OBJ]"
 - "[SUB] is a nation with capital [OBJ]" ([SUB] must be a nation)
-- "[SUB] is a nation with subdivision [OBJ]" ([SUB] must be a nation)
-- "[SUB] is a location in country [OBJ]" ([OBJ] must be a country)
+- "[SUB] is a nation containing [OBJ]" ([SUB] must be a nation)
+- "[SUB] is a location in nation [OBJ]" ([OBJ] must be a nation)
 - "[SUB] is a neighborhood in [OBJ]"
 - "[SUB] is a location hosting team [OBJ]"
 
@@ -112,6 +112,8 @@ Example: Subject="USA", Object="Texas" → "USA is a location containing Texas"
 Example: Subject="Texas", Object="USA" → "Texas is a location in country USA"
 Example: Subject="France", Object="Paris" → "France is a nation with capital Paris"
 Example: Subject="Paris", Object="France" → "Paris is a location in country France"
+Example: Subject ="Modi", Object = "India" → "Modi is a person with nationality India"
+Example: Subject ="Modi", Object = "Gujarat" → "Modi is a person who lived in Gujarat" 
 
 SPECIFICITY: When multiple relations could apply, choose the most specific one.
 Example: Subject="China", Object="Beijing" → "China is a nation with capital Beijing" (more specific than "China contains location Beijing")
