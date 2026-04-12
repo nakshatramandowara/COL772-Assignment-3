@@ -171,7 +171,7 @@ Example: Subject ="Modi", Object = "Gujarat" → "Modi is a person who lived in 
 
 SPECIFICITY: When multiple relations could apply, choose the most specific one.
 
-Example: Subject="China", Object="Beijing" → "China is a nation with capital Beijing" (capital is more specific than just containing)
+Example: Subject="China", Object="Beijing" → "China is a nation whose capital is Beijing" (capital is more specific than just containing)
 Example" Subject ="Taiwan",Object="China" -> "Taiwan is a location contained in nation China"
 Example: Subject="John", Object="London"
 Sentence: "John, a London resident for 20 years, suffered a fatal heart attack at his home."
@@ -179,7 +179,7 @@ Output: John is a person whose death was in London (death is more specific than 
 
 Example: Subject="Beijing", Object="China"
 Sentence: "What China might do is a total wild card that we have put in Beijing's hands."
-Output: Beijing is China's capital (The order is swapped compared to before)
+Output: Beijing is the capital city of China (The order is swapped compared to before)
 
 Output ONLY the relation with actual entity names, nothing else."""
 
