@@ -101,7 +101,7 @@ if __name__ == '__main__':
     # Load test data
     print(f"Loading test data from {args.test_file}...")
     if args.lang == "en":
-        test_data = load_jsonl(args.test_file)[:args.max_test_samples]
+        test_data = load_jsonl(args.test_file)[1000:args.max_test_samples]
     else:
         test_data = load_jsonl2(args.test_file)
     print(f"Test sentences: {len(test_data)}")
