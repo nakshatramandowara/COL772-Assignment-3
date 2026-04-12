@@ -73,10 +73,10 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 # {s} = subject entity name, {o} = object entity name
 LABEL_TEMPLATES = {
     "/location/location/contains":                        "{s} is a location containing {o}",
-    "/location/country/capital":                          "{s} is a nation with capital {o}",
+    "/location/country/capital":                          "{s} is a nation whose capital is {o}",
     "/location/country/administrative_divisions":         "{s} is a nation containing {o}",
     "/location/administrative_division/country":          "{s} is a location contained within nation {o}",
-    "/location/capital/country":                           "{s} is {o}'s capital",
+    "/location/capital/country":                           "{s} is the capital city of {o}",
     "/location/neighborhood/neighborhood_of":             "{s} is a neighborhood in {o}",
 
     "/people/person/nationality":                         "{s} is a person whose nationality is {o}",
@@ -120,10 +120,10 @@ LANG_TRAIN_FILES = {
 
 LABEL_DESC_BLOCK = """Location relations:
 - "[SUB] is a location containing [OBJ]"
-- "[SUB] is a nation with capital [OBJ]" ([SUB] must be a nation)
+- "[SUB] is a nation whose capital is [OBJ]" ([SUB] must be a nation)
 - "[SUB] is a nation containing [OBJ]" ([SUB] must be a nation)
 - "[SUB] is a location contained within nation [OBJ]" ([OBJ] must be a nation) 
-- "[SUB] is [OBJ]'s capital" ([OBJ] must be a country)
+- "[SUB] is the capital city of [OBJ]" ([OBJ] must be a country)
 - "[SUB] is a neighborhood in [OBJ]"
 
 
