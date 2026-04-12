@@ -1,9 +1,17 @@
+import os
+
 from transformers import AutoTokenizer, AutoModelForCausalLM
 from peft import PeftModel
 import torch
 import json
 import argparse
 from train import add_entity_markers, SHORT_TO_LABEL
+import sys
+
+# Adds the parent directory (A) to the search path
+sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from Q1.util import load_jsonl2
+
 
 # ─── Args ───
 parser = argparse.ArgumentParser()
@@ -75,7 +83,8 @@ def short_to_output_label(short_label):
 
 
 # ─── Load test data ───
-test_data = [json.loads(l) for l in open(args.test_path, encoding="utf-8") if l.strip()]
+# test_data = [json.loads(l) for l in open(args.test_path, encoding="utf-8") if l.strip()]
+test_data = load_jsonl2(args.test_path)
 print(f"Loaded {len(test_data)} test sentences for lang={args.lang}")
 
 # ─── Flatten into prompts ───
