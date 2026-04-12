@@ -19,7 +19,15 @@ parser.add_argument("--lang", type=str, required=True, choices=["en", "hi", "kn"
 parser.add_argument("--test_path", type=str, required=True)
 parser.add_argument("--output_dir", type=str, default="output_q2")
 parser.add_argument("--batch_size", type=int, default=32)
+parser.add_argument("--map_path", type=str, default=None)
 args = parser.parse_args()
+if args.map_path:
+    LANG_LABEL_MAP = json.load(open(args.map_path))
+else:
+    if(args.lang =="hi" or args.lang=="kn"):
+        LANG_LABEL_MAP = json.load(open(f"sft_dataset/{args.lang}_map.json"))
+    else:
+        LANG_LABEL_MAP = {}
 
 model_name = "Qwen/Qwen2.5-1.5B"
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
