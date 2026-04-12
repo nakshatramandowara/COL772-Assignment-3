@@ -4,6 +4,46 @@ Uses [SUB]/[OBJ] entity markers in sentence text.
 Subject/Object framing for directionality.
 Grounded generation: model outputs labels with actual entity names.
 """
+# Add to demos.py
+COUNTRIES = {
+    "Afghanistan", "Albania", "Algeria", "Andorra", "Angola", "Argentina", "Armenia",
+    "Australia", "Austria", "Azerbaijan", "Bahamas", "Bahrain", "Bangladesh", "Barbados",
+    "Belarus", "Belgium", "Belize", "Benin", "Bhutan", "Bolivia", "Bosnia", "Botswana",
+    "Brazil", "Brunei", "Bulgaria", "Burkina Faso", "Burma", "Burundi", "Cambodia",
+    "Cameroon", "Canada", "Chad", "Chile", "China", "Colombia", "Congo", "Costa Rica",
+    "Croatia", "Cuba", "Cyprus", "Czech Republic", "Denmark", "Dominican Republic",
+    "Ecuador", "Egypt", "El Salvador", "England", "Estonia", "Ethiopia", "Finland",
+    "France", "Gabon", "Georgia", "Germany", "Ghana", "Greece", "Guatemala", "Guinea",
+    "Haiti", "Honduras", "Hungary", "Iceland", "India", "Indonesia", "Iran", "Iraq",
+    "Ireland", "Israel", "Italy", "Jamaica", "Japan", "Jordan", "Kazakhstan", "Kenya",
+    "Kosovo", "Kuwait", "Kyrgyzstan", "Laos", "Latvia", "Lebanon", "Libya", "Lithuania",
+    "Luxembourg", "Macedonia", "Madagascar", "Malaysia", "Mali", "Malta", "Mexico",
+    "Moldova", "Mongolia", "Montenegro", "Morocco", "Mozambique", "Myanmar", "Nepal",
+    "Netherlands", "New Zealand", "Nicaragua", "Niger", "Nigeria", "North Korea",
+    "Norway", "Oman", "Pakistan", "Palestine", "Panama", "Paraguay", "Peru",
+    "Philippines", "Poland", "Portugal", "Qatar", "Romania", "Russia", "Rwanda",
+    "Saudi Arabia", "Scotland", "Senegal", "Serbia", "Singapore", "Slovakia", "Slovenia",
+    "Somalia", "South Africa", "South Korea", "Spain", "Sri Lanka", "Sudan", "Sweden",
+    "Switzerland", "Syria", "Taiwan", "Tanzania", "Thailand", "Tunisia", "Turkey",
+    "Uganda", "Ukraine", "United Arab Emirates", "United Kingdom", "United States",
+    "Uruguay", "Uzbekistan", "Venezuela", "Vietnam", "Wales", "Yemen", "Zambia", "Zimbabwe",
+    # Common alternates
+    "U.S.", "U.S.A.", "USA", "US", "UK", "Britain", "Soviet Union", "USSR",
+}
+
+
+def postprocess_label(en_label, em1, em2):
+    """Fix nation-specific labels when subject/object isn't a country."""
+    # nation containing → location containing if subject isn't a country
+    if en_label == "/location/country/administrative_divisions" and em1 not in COUNTRIES:
+        return "/location/location/contains"
+    # nation with capital → location containing if subject isn't a country
+    if en_label == "/location/country/capital" and em1 not in COUNTRIES:
+        return "/location/location/contains"
+    # nationality → place_lived if object isn't a country
+    if en_label == "/people/person/nationality" and em2 not in COUNTRIES:
+        return "/people/person/place_lived"
+    return en_label
 
 import os
 import json

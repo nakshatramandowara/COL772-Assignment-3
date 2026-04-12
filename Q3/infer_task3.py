@@ -26,7 +26,7 @@ from tqdm import tqdm
 
 from demos import (
     DemoEngine, LANG_MAP_FILES, LABEL_TEMPLATES,
-    load_label_map, load_jsonl, get_guided_choices,
+    load_label_map, load_jsonl, get_guided_choices,postprocess_label
 )
 
 
@@ -140,6 +140,7 @@ if __name__ == '__main__':
     predictions = {}
     for (sent_idx, mention_idx), raw_text, choice_map in zip(prompt_map, raw_outputs, all_choice_maps):
         en_label = choice_map.get(raw_text.strip(), "NA")
+        en_label = postprocess_label(en_label, em1, em2)
 
         if args.lang == "en" or en_label == "NA":
             final_label = en_label
