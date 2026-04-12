@@ -32,7 +32,11 @@ TEST_EXAMPLES = [
      {"sentence": "Some have called for a memorial to the lynched youth to join the many other shrines here in Waco , a city of 113,000 neighboring President Bush 's ranch in Crawford , and home to Baylor University , founded in 1845 , the first institution of higher learning in Texas and the largest Baptist university in the world .",
       "em1": "Texas",
       "em2": "Waco",
-      "label": "/location/location/contains"}
+      "label": "/location/location/contains"},
+      {"sentence": "If Bill Gates had to worry about health insurance would he have started Microsoft?",
+       "em1": "Bill Gates",
+       "em2": "Microsoft",
+       "label": "/business/person/company"},
 ]
 
 
