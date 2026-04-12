@@ -82,7 +82,7 @@ People relations:
 - "[SUB] is a person with profession [OBJ]"
 - "[SUB] is a person with religion [OBJ]"
 - "[SUB] is a person with ethnicity [OBJ]"
-- "[SUB] is a person working at [OBJ]"
+- "[SUB] is a person who works for [OBJ]"
 
 Business relations:
 - "[SUB] is a company founded by [OBJ]"

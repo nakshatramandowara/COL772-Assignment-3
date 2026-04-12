@@ -21,6 +21,10 @@ TEST_EXAMPLES = [
       "em1": "Pennsylvania",
       "em2": "Lehigh County",
       "label": "/location/location/contains"},
+    {"sentence": "In one of the many lawsuits I.P.A. has been involved in , for example , the company filed papers saying it '' holds honors '' from former Presidents Clinton , Bush and Gerald Ford , Mrs. Clinton and former Senator Bob Dole of Kansas .",
+      "em1": "Bob Dole",
+      "em2": "Kansas",
+      "label": "/people/person/place_lived"},
 ]
 
 
