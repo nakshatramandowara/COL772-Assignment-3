@@ -22,22 +22,22 @@ import unicodedata
 
 model_name = "Qwen/Qwen2.5-1.5B"
 group_spec = [("en", 15), ("hi", 2), ("kn", 2), ("or", 1), ("tcy", 1)]
-
-parser = argparse.ArgumentParser()
-parser.add_argument("--clm_batch_size", type=int, default=5)
-parser.add_argument("--clm_epochs", type=int, default=1)
-parser.add_argument("--clm_lr", type=float, default=2e-4)
-parser.add_argument("--clm_max_length", type=int, default=300)
-parser.add_argument("--clm_lora_layers", type=int, default=28)
-parser.add_argument("--clm_accumulation_steps", type=int, default=2)
-parser.add_argument("--re_epochs", type=int, default=3)
-parser.add_argument("--re_lr", type=float, default=1e-4)
-parser.add_argument("--re_lora_layers", type=int, default=14)
-parser.add_argument("--re_accumulation_steps", type=int, default=1)
-parser.add_argument("--re_label_smoothing", type=float, default=0.1)
-parser.add_argument("--output_path", type=str, default="output_q2")
-parser.add_argument("--run_name", type=str, default="task2")
-args = parser.parse_args()
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--clm_batch_size", type=int, default=5)
+    parser.add_argument("--clm_epochs", type=int, default=1)
+    parser.add_argument("--clm_lr", type=float, default=2e-4)
+    parser.add_argument("--clm_max_length", type=int, default=300)
+    parser.add_argument("--clm_lora_layers", type=int, default=28)
+    parser.add_argument("--clm_accumulation_steps", type=int, default=2)
+    parser.add_argument("--re_epochs", type=int, default=3)
+    parser.add_argument("--re_lr", type=float, default=1e-4)
+    parser.add_argument("--re_lora_layers", type=int, default=14)
+    parser.add_argument("--re_accumulation_steps", type=int, default=1)
+    parser.add_argument("--re_label_smoothing", type=float, default=0.1)
+    parser.add_argument("--output_path", type=str, default="output_q2")
+    parser.add_argument("--run_name", type=str, default="task2")
+    args = parser.parse_args()
 
 # Per-language configs: (batch_size, max_length, train_path, map_path, val_ratio)
 LANG_CONFIG = {
