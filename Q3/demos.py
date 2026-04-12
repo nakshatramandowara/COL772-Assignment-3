@@ -87,9 +87,9 @@ LABEL_TEMPLATES = {
     "/business/company/industry":                         "{s} is a company in industry {o}",
     "/business/person/company":                           "{s} is a person who works for {o}",
     "/business/company/place_founded":                    "{s} is a company founded in {o}",
-    "/business/company_shareholder/major_shareholder_of": "{s} is an investor in {o}",
+    "/business/company_shareholder/major_shareholder_of": "{s} is a major shareholder of {o}",
     "/business/company/major_shareholders":               "{s} is a company with investor {o}",
-    
+
     "/sports/sports_team_location/teams":                 "{s} is a location hosting team {o}",
     "/sports/sports_team/location":                       "{s} is a team playing in {o}",
     
@@ -222,7 +222,11 @@ GOLDEN_EN_DEMOS = [
         "label": "/people/deceased_person/place_of_death",
     },
     {
-        "sentence": "Larry Page and Sergey Brin founded Google while they were Ph.D. students at Stanford.",
+        "sentence": "It is through a branding event -- when Ms. Lipman interviews Eric E. Schmidt, the chief executive of Google , on June 15 -- that Conde Nast Portfolio will start the long , slow public buildup toward its debut .",
+        "em1": "Google", "em2": "Eric E. Schmidt",
+        "label": "/business/company/investors",
+    },
+    {   "sentence": "Larry Page and Sergey Brin founded Google while they were Ph.D. students at Stanford.",
         "em1": "Google", "em2": "Larry Page",
         "label": "/business/company/founders",
     },
