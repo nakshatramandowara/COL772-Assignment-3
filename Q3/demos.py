@@ -20,7 +20,7 @@ from Q1.util import load_jsonl2
 # {s} = subject entity name, {o} = object entity name
 LABEL_TEMPLATES = {
     "/location/location/contains":                        "{s} is a location containing {o}",
-    "/people/person/nationality":                         "{s} is a person from country {o}",
+    "/people/person/nationality":                         "{s} is a person with nationality {o}",
     "/location/country/capital":                          "{s} is a country with capital {o}",
     "/people/person/place_lived":                         "{s} is a person who lived in {o}",
     "/location/administrative_division/country":          "{s} is in country {o}",
