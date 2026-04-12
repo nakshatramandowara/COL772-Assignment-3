@@ -72,7 +72,7 @@ LABEL_TEMPLATES = {
     "/location/location/contains":                        "{s} is a location containing {o}",
     "/location/country/capital":                          "{s} is a nation with capital {o}",
     "/location/country/administrative_divisions":         "{s} is a nation containing {o}",
-    "/location/administrative_division/country":          "{s} is a location contained by country {o}",
+    "/location/administrative_division/country":          "{s} is a region within country {o}",
     "/location/neighborhood/neighborhood_of":             "{s} is a neighborhood in {o}",
 
     "/people/person/nationality":                         "{s} is a person whose nationality is {o}",
@@ -101,9 +101,9 @@ LABEL_TEMPLATES = {
 
 }
 
-# Generic X/Y versions for the label handbook in system prompt
-LABEL_MAP_XY = {k: v.format(s="X", o="Y") for k, v in LABEL_TEMPLATES.items()}
-LABEL_MAP_XY_INV = {v: k for k, v in LABEL_MAP_XY.items()}
+# # Generic X/Y versions for the label handbook in system prompt
+# LABEL_MAP_XY = {k: v.format(s="X", o="Y") for k, v in LABEL_TEMPLATES.items()}
+# LABEL_MAP_XY_INV = {v: k for k, v in LABEL_MAP_XY.items()}
 
 # ─── Lang map files ───
 
@@ -118,7 +118,7 @@ LABEL_DESC_BLOCK = """Location relations:
 - "[SUB] is a location containing [OBJ]"
 - "[SUB] is a nation with capital [OBJ]" ([SUB] must be a nation)
 - "[SUB] is a nation containing [OBJ]" ([SUB] must be a nation)
-- "[SUB] is a location contained by country [OBJ]" ([OBJ] must be a country)
+- "[SUB] is a region within country [OBJ]" ([OBJ] must be a country)
 - "[SUB] is a neighborhood in [OBJ]"
 
 
@@ -160,9 +160,9 @@ Below is the relation label handbook with descriptions and examples. Use it to g
 {LABEL_DESC_BLOCK}
 In your output, replace [SUB] with the Subject's name and [OBJ] with the Object's name.
 Example: Subject="USA", Object="Texas" → "USA is a location containing Texas"
-Example: Subject="Texas", Object="USA" → "Texas is a location contained by country USA"
+Example: Subject="Texas", Object="USA" → "Texas is a region within country USA"
 Example: Subject="France", Object="Paris" → "France is a nation with capital Paris"
-Example: Subject="Paris", Object="France" → "Paris is a location contained by country France"
+Example: Subject="Paris", Object="France" → "Paris is a region within country France"
 Example: Subject ="Modi", Object = "India" → "Modi is a person with nationality India"
 Example: Subject ="Modi", Object = "Gujarat" → "Modi is a person who lived in Gujarat" 
 
