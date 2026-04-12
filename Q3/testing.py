@@ -43,7 +43,6 @@ TEST_EXAMPLES = [
        "em1": "Hong Kong",
        "em2": "China",
        "label": "/location/administrative_division/country"},
-       line 43
       {"sentence": "What China might do with all its U.S. T-bills in the event of a clash over Taiwan is a total wild card that we have put in Beijing 's hands .",
        "em1": "China",
        "em2": "Beijing",
