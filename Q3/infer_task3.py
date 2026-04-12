@@ -32,7 +32,7 @@ from demos import (
 
 def run_vllm(all_prompts, all_choices, model_name, tensor_parallel):
     from vllm import LLM, SamplingParams
-    from vllm.sampling_params import GuidedDecodingParams
+    from vllm.sampling_params import StructuredOutputsParams
 
     print("Loading model via vLLM...")
     llm = LLM(
@@ -42,7 +42,6 @@ def run_vllm(all_prompts, all_choices, model_name, tensor_parallel):
         max_model_len=4096,
         gpu_memory_utilization=0.8,
         enforce_eager=True,
-        guided_decoding_backend="outlines",
     )
     tokenizer = llm.get_tokenizer()
 
@@ -53,21 +52,20 @@ def run_vllm(all_prompts, all_choices, model_name, tensor_parallel):
         )
         formatted_prompts.append(text)
 
-    # Per-request sampling params with guided_choice
+    # Per-request sampling params with structured_outputs choice
     all_params = []
     for choices in tqdm(all_choices, desc="Building sampling params"):
         all_params.append(SamplingParams(
             temperature=0.0,
             max_tokens=50,
             stop=["\n", "<|eot_id|>"],
-            guided_decoding=GuidedDecodingParams(choice=choices),
+            structured_outputs=StructuredOutputsParams(choice=choices),
         ))
 
     print("Running inference...")
     outputs = llm.generate(formatted_prompts, sampling_params=all_params)
     print("Inference complete.")
     return [o.outputs[0].text for o in outputs]
-
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
