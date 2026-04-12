@@ -166,24 +166,23 @@ def make_collate_pad(pad_id):
     return collate_pad
 
 def build_epoch_schedule(en_loader, indic_loaders, group_spec):
-    all_batches = {"en": list(en_loader)}
-    all_batches.update({lang: list(ldr) for lang, ldr in indic_loaders.items()})
-    idx = {lang: 0 for lang in all_batches}
+    en_total = len(en_loader)
     schedule = []
-    en_total = len(all_batches["en"])
+    idx = {"en": 0}
+    
     while idx["en"] < en_total:
         group = []
         for lang, count in group_spec:
             for _ in range(count):
                 if lang == "en" and idx["en"] >= en_total:
                     break
-                bl = all_batches[lang]
-                group.append((lang, bl[idx[lang] % len(bl)]))
-                idx[lang] += 1
+                group.append(lang)
+                if lang == "en":
+                    idx["en"] += 1
         random.shuffle(group)
         schedule.extend(group)
+        
     return schedule
-
 
 # ─── Datasets ───
 class PreChunkedDataset(Dataset):
@@ -383,15 +382,27 @@ accelerator.print(f"\nRE training: {args.re_epochs} epochs, ~{batches_per_epoch}
 
 # Training loop
 best_val_loss = float("inf")
-
+# --- NEW CODE ---
 for epoch in range(args.re_epochs):
     model.train()
     schedule = build_epoch_schedule(train_loaders["en"], indic_loaders, group_spec)
     accelerator.print(f"\nEpoch {epoch+1}/{args.re_epochs} — {len(schedule)} batches")
 
     total_loss, lang_counts, start = 0, {}, time.time()
-    for step, (lang, batch) in enumerate(schedule):
+    
+    # Initialize dataloader iterators for this epoch
+    loader_iters = {lang: iter(ldr) for lang, ldr in train_loaders.items()}
+
+    for step, lang in enumerate(schedule):
         lang_counts[lang] = lang_counts.get(lang, 0) + 1
+        
+        # Safely fetch the next batch, resetting the iterator if it runs out
+        try:
+            batch = next(loader_iters[lang])
+        except StopIteration:
+            loader_iters[lang] = iter(train_loaders[lang])
+            batch = next(loader_iters[lang])
+
         with accelerator.accumulate(model):
             logits = model(input_ids=batch["input_ids"], attention_mask=batch["attention_mask"]).logits
             shift_logits = logits[..., :-1, :].contiguous()
