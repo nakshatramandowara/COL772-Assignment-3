@@ -125,7 +125,7 @@ if __name__ == '__main__':
                 for k, t in LABEL_TEMPLATES.items()
             })
 
-            prompt_map.append((sent_idx, mention_idx))
+            prompt_map.append((sent_idx, mention_idx),em1, em2)
     print(f"Total prompts: {len(all_prompts)}")
 
     # Free retrieval memory
