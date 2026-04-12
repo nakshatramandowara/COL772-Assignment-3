@@ -41,6 +41,25 @@ def load_jsonl2(path):
             idx += 1
     return results
 
+def load_checkpoint(path, device):
+    tok = AutoTokenizer.from_pretrained(os.path.join(path, "tokenizer"))
+    tok.pad_token = tok.eos_token
+    tok.padding_side = "right"
+    with open(os.path.join(path, "label2id.json")) as f:
+        label2id = json.load(f)
+    base = AutoModel.from_pretrained(model_name, torch_dtype=torch.float16)
+    lora_model = PeftModel.from_pretrained(base, os.path.join(path, "lora_adapter"))
+    head_ckpt = torch.load(os.path.join(path, "head.pt"), map_location=device)
+    head_type = head_ckpt.get("head_type", "linear")
+    clf = QwenClassifier(
+        lora_model, base.config.hidden_size,
+        num_classes=len(label2id), new_token_ids=head_ckpt["new_token_ids"], tokenizer=tok,
+        head_type=head_type,
+    ).to(device)
+    clf.new_embeds.load_state_dict(head_ckpt["new_embeds"])
+    clf.classifier.load_state_dict(head_ckpt["classifier"])
+    return clf, tok, label2id
+
 
 def add_entity_markers(data_point, index):
     text = data_point["sentText"]

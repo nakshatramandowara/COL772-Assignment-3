@@ -6,8 +6,7 @@ import json
 import argparse
 import os
 import torch
-from util import add_entity_markers, load_jsonl2
-from train import load_checkpoint
+from util import add_entity_markers, load_jsonl2,load_checkpoint
 
 LANG_MAP_FILES = {
     "hi": "hi_map.json",
