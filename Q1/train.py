@@ -16,133 +16,133 @@ import time
 import random
 
 
+if __name__ == '__main__':
+    # ─── Config ───
+    model_name = "Qwen/Qwen2.5-1.5B"
 
-# ─── Config ───
-model_name = "Qwen/Qwen2.5-1.5B"
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--max_length", type=int, default=156)
+    parser.add_argument("--hindi_max_length", type=int, default=400)
+    parser.add_argument("--kannada_max_length", type=int, default=512)
+    parser.add_argument("--batch_size", type=int, default=15)
+    parser.add_argument("--num_epochs", type=int, default=5)
+    parser.add_argument("--train_path", type=str, default="sft_dataset/en_sft_dataset/train.jsonl")
+    parser.add_argument("--val_path", type=str, default="sft_dataset/en_sft_dataset/valid.jsonl")
+    parser.add_argument("--label2id_path", type=str, default="output/label2id.json")
+    parser.add_argument("--output_path", type=str, default="output")
+    parser.add_argument("--accumulation_steps", type=int, default=4)
+    parser.add_argument("--lora_lr", type=float, default=1e-4)
+    parser.add_argument("--embed_lr", type=float, default=5e-5)
+    parser.add_argument("--cls_lr", type=float, default=5e-4)
+    parser.add_argument("--lora_layers", type=int, default=16)
+    parser.add_argument("--lora_targets", type=str, default="qv", choices=["qv", "qkvo"])
+    parser.add_argument("--head_type", type=str, default="linear", choices=["linear", "mlp"])
+    parser.add_argument("--run_name", type=str, default="final")
+    args = parser.parse_args()
 
-parser = argparse.ArgumentParser()
-parser.add_argument("--max_length", type=int, default=156)
-parser.add_argument("--hindi_max_length", type=int, default=400)
-parser.add_argument("--kannada_max_length", type=int, default=512)
-parser.add_argument("--batch_size", type=int, default=15)
-parser.add_argument("--num_epochs", type=int, default=5)
-parser.add_argument("--train_path", type=str, default="sft_dataset/en_sft_dataset/train.jsonl")
-parser.add_argument("--val_path", type=str, default="sft_dataset/en_sft_dataset/valid.jsonl")
-parser.add_argument("--label2id_path", type=str, default="output/label2id.json")
-parser.add_argument("--output_path", type=str, default="output")
-parser.add_argument("--accumulation_steps", type=int, default=4)
-parser.add_argument("--lora_lr", type=float, default=1e-4)
-parser.add_argument("--embed_lr", type=float, default=5e-5)
-parser.add_argument("--cls_lr", type=float, default=5e-4)
-parser.add_argument("--lora_layers", type=int, default=16)
-parser.add_argument("--lora_targets", type=str, default="qv", choices=["qv", "qkvo"])
-parser.add_argument("--head_type", type=str, default="linear", choices=["linear", "mlp"])
-parser.add_argument("--run_name", type=str, default="final")
-args = parser.parse_args()
+    accelerator = Accelerator(mixed_precision="fp16", gradient_accumulation_steps=args.accumulation_steps)
 
-accelerator = Accelerator(mixed_precision="fp16", gradient_accumulation_steps=args.accumulation_steps)
-
-accelerator.print(f"\n─── Config [{args.run_name}] ───")
-accelerator.print(f"Model: {model_name}")
-accelerator.print(f"Max length: en={args.max_length}, hi={args.hindi_max_length}, kn={args.kannada_max_length}")
-accelerator.print(f"Batch size per GPU: {args.batch_size}, accum: {args.accumulation_steps}")
-accelerator.print(f"Effective batch size: {args.batch_size * accelerator.num_processes * args.accumulation_steps}")
-accelerator.print(f"Epochs: {args.num_epochs}")
-accelerator.print(f"LR: lora={args.lora_lr}, embed={args.embed_lr}, cls={args.cls_lr}")
-accelerator.print(f"LoRA: {args.lora_layers} layers, targets={args.lora_targets}")
-accelerator.print(f"Head: {args.head_type}")
-
-
-# ─── Tokenizer + Model ───
-accelerator.print(f"\n─── Loading model ───")
-tokenizer = AutoTokenizer.from_pretrained(model_name)
-tokenizer.pad_token = tokenizer.eos_token
-tokenizer.padding_side = "right"
-model = AutoModel.from_pretrained(model_name, torch_dtype=torch.float16)
-
-special_tokens = {"additional_special_tokens": ["[EM1]", "[/EM1]", "[EM2]", "[/EM2]", "<end_of_text>"]}
-tokenizer.add_special_tokens(special_tokens)
-
-num_layers = 28
-target_modules = []
-for i in range(num_layers - args.lora_layers, num_layers):
-    target_modules.append(f"layers.{i}.self_attn.q_proj")
-    target_modules.append(f"layers.{i}.self_attn.v_proj")
-    if args.lora_targets == "qkvo":
-        target_modules.append(f"layers.{i}.self_attn.k_proj")
-        target_modules.append(f"layers.{i}.self_attn.o_proj")
-
-lora_config = LoraConfig(
-    r=16, lora_alpha=32, target_modules=target_modules,
-    lora_dropout=0.1, bias="none", task_type="FEATURE_EXTRACTION",
-)
-model = get_peft_model(model, lora_config)
-if accelerator.is_main_process:
-    model.print_trainable_parameters()
-
-new_token_ids = tokenizer.convert_tokens_to_ids(
-    ["[EM1]", "[/EM1]", "[EM2]", "[/EM2]", "<end_of_text>"]
-)
+    accelerator.print(f"\n─── Config [{args.run_name}] ───")
+    accelerator.print(f"Model: {model_name}")
+    accelerator.print(f"Max length: en={args.max_length}, hi={args.hindi_max_length}, kn={args.kannada_max_length}")
+    accelerator.print(f"Batch size per GPU: {args.batch_size}, accum: {args.accumulation_steps}")
+    accelerator.print(f"Effective batch size: {args.batch_size * accelerator.num_processes * args.accumulation_steps}")
+    accelerator.print(f"Epochs: {args.num_epochs}")
+    accelerator.print(f"LR: lora={args.lora_lr}, embed={args.embed_lr}, cls={args.cls_lr}")
+    accelerator.print(f"LoRA: {args.lora_layers} layers, targets={args.lora_targets}")
+    accelerator.print(f"Head: {args.head_type}")
 
 
-# ─── Load Data ───
+    # ─── Tokenizer + Model ───
+    accelerator.print(f"\n─── Loading model ───")
+    tokenizer = AutoTokenizer.from_pretrained(model_name)
+    tokenizer.pad_token = tokenizer.eos_token
+    tokenizer.padding_side = "right"
+    model = AutoModel.from_pretrained(model_name, torch_dtype=torch.float16)
+
+    special_tokens = {"additional_special_tokens": ["[EM1]", "[/EM1]", "[EM2]", "[/EM2]", "<end_of_text>"]}
+    tokenizer.add_special_tokens(special_tokens)
+
+    num_layers = 28
+    target_modules = []
+    for i in range(num_layers - args.lora_layers, num_layers):
+        target_modules.append(f"layers.{i}.self_attn.q_proj")
+        target_modules.append(f"layers.{i}.self_attn.v_proj")
+        if args.lora_targets == "qkvo":
+            target_modules.append(f"layers.{i}.self_attn.k_proj")
+            target_modules.append(f"layers.{i}.self_attn.o_proj")
+
+    lora_config = LoraConfig(
+        r=16, lora_alpha=32, target_modules=target_modules,
+        lora_dropout=0.1, bias="none", task_type="FEATURE_EXTRACTION",
+    )
+    model = get_peft_model(model, lora_config)
+    if accelerator.is_main_process:
+        model.print_trainable_parameters()
+
+    new_token_ids = tokenizer.convert_tokens_to_ids(
+        ["[EM1]", "[/EM1]", "[EM2]", "[/EM2]", "<end_of_text>"]
+    )
 
 
-def split_data(data, val_ratio=0.2, seed=42):
-    random.seed(seed)
-    data = data.copy()
-    random.shuffle(data)
-    split = int(len(data) * (1 - val_ratio))
-    return data[:split], data[split:]
+    # ─── Load Data ───
 
 
-train_data = [json.loads(line) for line in open(args.train_path, encoding="utf-8") if line.strip()]
-val_data = [json.loads(line) for line in open(args.val_path, encoding="utf-8") if line.strip()]
-hindi_train_data = load_jsonl2("sft_dataset/hi_train.jsonl")
-kannada_train_data = load_jsonl2("sft_dataset/kn_train.jsonl")
+    def split_data(data, val_ratio=0.2, seed=42):
+        random.seed(seed)
+        data = data.copy()
+        random.shuffle(data)
+        split = int(len(data) * (1 - val_ratio))
+        return data[:split], data[split:]
 
-with open(args.label2id_path) as f:
-    label2id = json.load(f)
 
-hindi_label_map = json.load(open("sft_dataset/hi_map.json"))
-hindi_label_map = {v: k for k, v in hindi_label_map.items()}
-kannada_label_map = json.load(open("sft_dataset/kn_map.json"))
-kannada_label_map = {v: k for k, v in kannada_label_map.items()}
-kannada_label_map["/ಸ್ಥಳ/ದೇಶ/ರಾಜಧಾನ"] = "/location/country/capital"
+    train_data = [json.loads(line) for line in open(args.train_path, encoding="utf-8") if line.strip()]
+    val_data = [json.loads(line) for line in open(args.val_path, encoding="utf-8") if line.strip()]
+    hindi_train_data = load_jsonl2("sft_dataset/hi_train.jsonl")
+    kannada_train_data = load_jsonl2("sft_dataset/kn_train.jsonl")
 
-hindi_train_data, hindi_val_data = split_data(hindi_train_data)
-kannada_train_data, kannada_val_data = split_data(kannada_train_data)
+    with open(args.label2id_path) as f:
+        label2id = json.load(f)
 
-# English-only dataset
-en_train_dataset = REDataset(train_data, tokenizer, label2id, max_length=args.max_length, name="en_train")
+    hindi_label_map = json.load(open("sft_dataset/hi_map.json"))
+    hindi_label_map = {v: k for k, v in hindi_label_map.items()}
+    kannada_label_map = json.load(open("sft_dataset/kn_map.json"))
+    kannada_label_map = {v: k for k, v in kannada_label_map.items()}
+    kannada_label_map["/ಸ್ಥಳ/ದೇಶ/ರಾಜಧಾನ"] = "/location/country/capital"
 
-# Indic datasets
-hindi_train_dataset = REDataset(hindi_train_data, tokenizer, label2id, max_length=args.hindi_max_length, label_map=hindi_label_map, name="hi_train")
-kannada_train_dataset = REDataset(kannada_train_data, tokenizer, label2id, max_length=args.kannada_max_length, label_map=kannada_label_map, name="kn_train")
+    hindi_train_data, hindi_val_data = split_data(hindi_train_data)
+    kannada_train_data, kannada_val_data = split_data(kannada_train_data)
 
-# Mixed dataset (English + upsampled Indic)
-mixed_train_dataset = REDataset(train_data, tokenizer, label2id, max_length=args.max_length, name="en_train_mixed")
-mixed_train_dataset.data.extend(25 * hindi_train_dataset.data)
-mixed_train_dataset.data.extend(25 * kannada_train_dataset.data)
+    # English-only dataset
+    en_train_dataset = REDataset(train_data, tokenizer, label2id, max_length=args.max_length, name="en_train")
 
-# Val datasets
-val_dataset = REDataset(val_data, tokenizer, label2id, max_length=args.max_length, name="en_val")
-hindi_val_dataset = REDataset(hindi_val_data, tokenizer, label2id, max_length=args.hindi_max_length, label_map=hindi_label_map, name="hi_val")
-kannada_val_dataset = REDataset(kannada_val_data, tokenizer, label2id, max_length=args.kannada_max_length, label_map=kannada_label_map, name="kn_val")
+    # Indic datasets
+    hindi_train_dataset = REDataset(hindi_train_data, tokenizer, label2id, max_length=args.hindi_max_length, label_map=hindi_label_map, name="hi_train")
+    kannada_train_dataset = REDataset(kannada_train_data, tokenizer, label2id, max_length=args.kannada_max_length, label_map=kannada_label_map, name="kn_train")
 
-accelerator.print(f"\n─── Data ───")
-accelerator.print(f"English train: {len(en_train_dataset)}")
-accelerator.print(f"Mixed train: {len(mixed_train_dataset)} (en + 30x hi + 30x kn)")
-accelerator.print(f"Val: {len(val_dataset)} en, {len(hindi_val_dataset)} hi, {len(kannada_val_dataset)} kn")
-accelerator.print(f"Classes: {len(label2id)}")
-accelerator.print(f"Strategy: epoch 1 = English only (fast), epoch 2+ = mixed")
+    # Mixed dataset (English + upsampled Indic)
+    mixed_train_dataset = REDataset(train_data, tokenizer, label2id, max_length=args.max_length, name="en_train_mixed")
+    mixed_train_dataset.data.extend(25 * hindi_train_dataset.data)
+    mixed_train_dataset.data.extend(25 * kannada_train_dataset.data)
 
-collator = DataCollatorWithPadding(tokenizer=tokenizer)
-en_train_loader = DataLoader(en_train_dataset, batch_size=args.batch_size, shuffle=True, collate_fn=collator, num_workers=2, pin_memory=True)
-mixed_train_loader = DataLoader(mixed_train_dataset, batch_size=args.batch_size, shuffle=True, collate_fn=collator, num_workers=2, pin_memory=True)
-val_loader = DataLoader(val_dataset, batch_size=args.batch_size, shuffle=False, collate_fn=collator, num_workers=2, pin_memory=True)
-hindi_val_loader = DataLoader(hindi_val_dataset, batch_size=args.batch_size, shuffle=False, collate_fn=collator, num_workers=2, pin_memory=True)
-kannada_val_loader = DataLoader(kannada_val_dataset, batch_size=args.batch_size, shuffle=False, collate_fn=collator, num_workers=2, pin_memory=True)
+    # Val datasets
+    val_dataset = REDataset(val_data, tokenizer, label2id, max_length=args.max_length, name="en_val")
+    hindi_val_dataset = REDataset(hindi_val_data, tokenizer, label2id, max_length=args.hindi_max_length, label_map=hindi_label_map, name="hi_val")
+    kannada_val_dataset = REDataset(kannada_val_data, tokenizer, label2id, max_length=args.kannada_max_length, label_map=kannada_label_map, name="kn_val")
+
+    accelerator.print(f"\n─── Data ───")
+    accelerator.print(f"English train: {len(en_train_dataset)}")
+    accelerator.print(f"Mixed train: {len(mixed_train_dataset)} (en + 30x hi + 30x kn)")
+    accelerator.print(f"Val: {len(val_dataset)} en, {len(hindi_val_dataset)} hi, {len(kannada_val_dataset)} kn")
+    accelerator.print(f"Classes: {len(label2id)}")
+    accelerator.print(f"Strategy: epoch 1 = English only (fast), epoch 2+ = mixed")
+
+    collator = DataCollatorWithPadding(tokenizer=tokenizer)
+    en_train_loader = DataLoader(en_train_dataset, batch_size=args.batch_size, shuffle=True, collate_fn=collator, num_workers=2, pin_memory=True)
+    mixed_train_loader = DataLoader(mixed_train_dataset, batch_size=args.batch_size, shuffle=True, collate_fn=collator, num_workers=2, pin_memory=True)
+    val_loader = DataLoader(val_dataset, batch_size=args.batch_size, shuffle=False, collate_fn=collator, num_workers=2, pin_memory=True)
+    hindi_val_loader = DataLoader(hindi_val_dataset, batch_size=args.batch_size, shuffle=False, collate_fn=collator, num_workers=2, pin_memory=True)
+    kannada_val_loader = DataLoader(kannada_val_dataset, batch_size=args.batch_size, shuffle=False, collate_fn=collator, num_workers=2, pin_memory=True)
 
 
 # # ─── Compute class weights ───
@@ -159,40 +159,40 @@ kannada_val_loader = DataLoader(kannada_val_dataset, batch_size=args.batch_size,
 # accelerator.print(f"Min: {class_weights.min():.2f}, Max: {class_weights.max():.2f}, Mean: {class_weights.mean():.2f}")
 
 
-# ─── Init ───
-clf = QwenClassifier(
-    base_model=model, d_model=model.config.hidden_size,
-    num_classes=len(label2id), new_token_ids=new_token_ids, tokenizer=tokenizer,
-    head_type=args.head_type,
-)
+    # ─── Init ───
+    clf = QwenClassifier(
+        base_model=model, d_model=model.config.hidden_size,
+        num_classes=len(label2id), new_token_ids=new_token_ids, tokenizer=tokenizer,
+        head_type=args.head_type,
+    )
 
-optimizer = AdamW([
-    {"params": clf.base_model.parameters(), "lr": args.lora_lr},
-    {"params": clf.new_embeds.parameters(), "lr": args.embed_lr},
-    {"params": clf.classifier.parameters(), "lr": args.cls_lr},
-], weight_decay=0.01, eps=1e-6)
+    optimizer = AdamW([
+        {"params": clf.base_model.parameters(), "lr": args.lora_lr},
+        {"params": clf.new_embeds.parameters(), "lr": args.embed_lr},
+        {"params": clf.classifier.parameters(), "lr": args.cls_lr},
+    ], weight_decay=0.01, eps=1e-6)
 
-total_steps = (len(en_train_loader) + (args.num_epochs - 1) * len(mixed_train_loader)) // args.accumulation_steps
-scheduler = CosineAnnealingLR(optimizer, T_max=total_steps, eta_min=1e-5)
+    total_steps = (len(en_train_loader) + (args.num_epochs - 1) * len(mixed_train_loader)) // args.accumulation_steps
+    scheduler = CosineAnnealingLR(optimizer, T_max=total_steps, eta_min=1e-5)
 
-clf, optimizer, en_train_loader, mixed_train_loader, val_loader, hindi_val_loader, kannada_val_loader, scheduler = accelerator.prepare(
-    clf, optimizer, en_train_loader, mixed_train_loader, val_loader, hindi_val_loader, kannada_val_loader, scheduler
-)
-clf = torch.compile(clf)
+    clf, optimizer, en_train_loader, mixed_train_loader, val_loader, hindi_val_loader, kannada_val_loader, scheduler = accelerator.prepare(
+        clf, optimizer, en_train_loader, mixed_train_loader, val_loader, hindi_val_loader, kannada_val_loader, scheduler
+    )
+    clf = torch.compile(clf)
 
-# Move class weights to device after accelerator.prepare
-# class_weights = class_weights.to(accelerator.device)
+    # Move class weights to device after accelerator.prepare
+    # class_weights = class_weights.to(accelerator.device)
 
-total_params = sum(p.numel() for p in clf.parameters())
-trainable_params = sum(p.numel() for p in clf.parameters() if p.requires_grad)
-accelerator.print(f"\n─── Model ───")
-accelerator.print(f"Total: {total_params:,} | Trainable: {trainable_params:,} ({100*trainable_params/total_params:.2f}%)")
+    total_params = sum(p.numel() for p in clf.parameters())
+    trainable_params = sum(p.numel() for p in clf.parameters() if p.requires_grad)
+    accelerator.print(f"\n─── Model ───")
+    accelerator.print(f"Total: {total_params:,} | Trainable: {trainable_params:,} ({100*trainable_params/total_params:.2f}%)")
 
 
-# ─── F1 setup ───
-na_label_id = label2id.get("NA", None)
-non_na_label_ids = [v for k, v in label2id.items() if k != "NA"]
-id2label = {v: k for k, v in label2id.items()}
+    # ─── F1 setup ───
+    na_label_id = label2id.get("NA", None)
+    non_na_label_ids = [v for k, v in label2id.items() if k != "NA"]
+    id2label = {v: k for k, v in label2id.items()}
 
 
 # ─── Train ───
