@@ -20,13 +20,14 @@ def load_checkpoint(path, device):
 
     with open(os.path.join(path, "label2id.json")) as f:
         label2id = json.load(f)
-
+    print("Loading base")
     base = AutoModel.from_pretrained(model_name, torch_dtype=torch.float16)
+    print("Loading LoRA adapter")
     lora_model = PeftModel.from_pretrained(base, os.path.join(path, "lora_adapter"))
-
+    print("loading classification head")
     head_ckpt = torch.load(os.path.join(path, "head.pt"), map_location=device)
     head_type = head_ckpt.get("head_type", "linear")
-
+    print(f"Loaded classification head with head type: {head_type}")
     clf = QwenClassifier(
         lora_model, base.config.hidden_size,
         num_classes=len(label2id),
