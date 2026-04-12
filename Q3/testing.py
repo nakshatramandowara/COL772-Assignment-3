@@ -16,7 +16,11 @@ TEST_EXAMPLES = [
     {"sentence": "It is always amazing to see , as this exhibition once more demonstrates , the extent to which Dali absorbed Surrealism 's tenets while still in Spain , reading Freud word for word , devouring special magazines and catalogs from Paris and also studying firsthand the work of the original Surrealist , Hieronymus Bosch , which he saw at the Prado while studying art in Madrid .",
      "em1": "Spain",
      "em2": "Madrid",
-     "label": "/location/country/capital"}
+     "label": "/location/country/capital"},
+    {"sentence": "Martin , the district attorney for Lehigh County in Pennsylvania , said that after his office 's review of the records , he was satisfied with Mr. Cullen 's denials .",
+      "em1": "Pennsylvania",
+      "em2": "Lehigh County",
+      "label": "/location/location/contains"},
 ]
 
 
