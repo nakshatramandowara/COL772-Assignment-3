@@ -28,7 +28,7 @@ TEST_EXAMPLES = [
         {"sentence" :" But in the post-post-cold war , Europe can't unite on anything -- even on an energy policy -- so it is being pushed around by Russia .",
      "em1"  : "Europe",
       "em2"  : "Russia",
-      "true" : "/location/location/contains",
+      "label" : "/location/location/contains",
       },
 
     #   {"sentence": "If Bill Gates had to worry about health insurance would he have started Microsoft?",
