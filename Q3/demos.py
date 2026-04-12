@@ -72,23 +72,23 @@ LABEL_TEMPLATES = {
     "/location/country/administrative_divisions":         "{s} is a nation containing {o}",
     "/location/administrative_division/country":          "{s} is a location contained in country {o}",
     "/location/neighborhood/neighborhood_of":             "{s} is a neighborhood in {o}",
-    "/people/person/nationality":                         "{s} is a person with nationality {o}",
 
+    "/people/person/nationality":                         "{s} is a person whose nationality is {o}",
     "/people/person/place_lived":                         "{s} is a person whose residence was in {o}",
     "/people/deceased_person/place_of_death":             "{s} is a person whose death was in {o}",
     "/people/person/place_of_birth":                      "{s} is a person whose birth was in {o}",
-    "/people/person/children":                            "{s} is a person with child {o}",
-    "/people/person/profession":                          "{s} is a person with profession {o}",
-    "/people/person/religion":                            "{s} is a person with religion {o}",
-    "/people/person/ethnicity":                           "{s} is a person with ethnicity {o}",
+    "/people/person/children":                            "{s} is a person whose child is {o}",
+    "/people/person/profession":                          "{s} is a person whose profession is {o}",
+    "/people/person/religion":                            "{s} is a person whose religion is {o}",
+    "/business/person/company":                           "{s} is a person whose workplace is {o}",
+    "/people/person/ethnicity":                           "{s} is a person whose ethnicity is {o}",
+    "/business/company_shareholder/major_shareholder_of": "{s} is a person whose investment is in {o}",
 
     "/business/company/founders":                         "{s} is a company founded by {o}",
-    "/business/company/advisors":                         "{s} is a company with advisor {o}",
-    "/business/company/industry":                         "{s} is a company in industry {o}",
-    "/business/person/company":                           "{s} is a person who works for {o}",
-    "/business/company/place_founded":                    "{s} is a company founded in {o}",
-    "/business/company_shareholder/major_shareholder_of": "{s} is a major shareholder of {o}",
-    "/business/company/major_shareholders":               "{s} is a company with investor {o}",
+    "/business/company/advisors":                         "{s} is a company advised by {o}",
+    "/business/company/industry":                         "{s} is a company belonging to industry {o}",
+    "/business/company/place_founded":                    "{s} is a company established in {o}",
+    "/business/company/major_shareholders":               "{s} is a company invested in by {o}",
 
     "/sports/sports_team_location/teams":                 "{s} is a location hosting team {o}",
     "/sports/sports_team/location":                       "{s} is a team playing in {o}",
@@ -122,23 +122,24 @@ LABEL_DESC_BLOCK = """Location relations:
 
 
 People relations:
-- "[SUB] is a person with nationality [OBJ]" ([OBJ] MUST be a nation/country)
+- "[SUB] is a person whose nationality is [OBJ]" ([OBJ] MUST be a nation/country)
 - "[SUB] is a person whose residence was in [OBJ]"
 - "[SUB] is a person whose death was in [OBJ]"
 - "[SUB] is a person whose birth was in [OBJ]"
-- "[SUB] is a person with child [OBJ]"
-- "[SUB] is a person with profession [OBJ]"
-- "[SUB] is a person with religion [OBJ]"
-- "[SUB] is a person with ethnicity [OBJ]"
-- "[SUB] is a person who works for [OBJ]"
+- "[SUB] is a person whose workplace is [OBJ]"
+- "[SUB] is a person whose child is [OBJ]"
+- "[SUB] is a person whose profession is [OBJ]"
+- "[SUB] is a person whose religion is [OBJ]"
+- "[SUB] is a person whose ethnicity is [OBJ]"
+- "[SUB] is a person whose investment is in [OBJ]"
+
 
 Business relations:
 - "[SUB] is a company founded by [OBJ]"
-- "[SUB] is a company founded in [OBJ]"
-- "[SUB] is a company with investor [OBJ]"
-- "[SUB] is an investor in [OBJ]"
-- "[SUB] is a company with advisor [OBJ]"
-- "[SUB] is a company in industry [OBJ]"
+- "[SUB] is a company established in [OBJ]"
+- "[SUB] is a company invested in by [OBJ]"
+- "[SUB] is a company advised by [OBJ]"
+- "[SUB] is a company belonging to industry [OBJ]"
 
 Sports relations:
 - "[SUB] is a team playing in [OBJ]"
@@ -308,7 +309,7 @@ class DemoEngine:
         # English fill
         en_path = os.path.join("en_sft_dataset", "train.jsonl")
         en_data = load_jsonl2(en_path)
-        self.demos.extend(_flatten_demos(en_data)[:5000])
+        self.demos.extend(_flatten_demos(en_data)[:7000])
 
         print(f"Demo pool: {len(self.demos)} + {len(GOLDEN_EN_DEMOS)} golden (k={num_demos}, golden={golden_demos})")
 
