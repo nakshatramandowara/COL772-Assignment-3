@@ -44,13 +44,13 @@ def load_jsonl2(path):
     return results
 
 def load_checkpoint(path, device, model_name="Qwen/Qwen2.5-1.5B"):
-    tok = AutoTokenizer.from_pretrained(os.path.join(path, "tokenizer"))
+    tok = AutoTokenizer.from_pretrained(os.path.join(path, "tokenizer"),local_files_only=True)
     tok.pad_token = tok.eos_token
     tok.padding_side = "right"
     with open(os.path.join(path, "label2id.json")) as f:
         label2id = json.load(f)
-    base = AutoModel.from_pretrained(model_name, torch_dtype=torch.float16)
-    lora_model = PeftModel.from_pretrained(base, os.path.join(path, "lora_adapter"))
+    base = AutoModel.from_pretrained(model_name, torch_dtype=torch.float16,local_files_only=True).to(device)
+    lora_model = PeftModel.from_pretrained(base, os.path.join(path, "lora_adapter"),local_files_only=True).to(device)
     head_ckpt = torch.load(os.path.join(path, "head.pt"), map_location=device)
     head_type = head_ckpt.get("head_type", "linear")
     clf = QwenClassifier(
