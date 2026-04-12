@@ -86,7 +86,7 @@ LABEL_TEMPLATES = {
 
     "/business/company/founders":                         "{s} is a company founded by {o}",
     "/business/company/advisors":                         "{s} is a company advised by {o}",
-    "/business/company/industry":                         "{s} is a company specializing in industry {o} ",
+    "/business/company/industry":                         "{s} is a company focusing in industry {o} ",
     "/business/company/place_founded":                    "{s} is a company based in {o}",
     "/business/company/major_shareholders":               "{s} is a company invested in by {o}",
 
@@ -139,7 +139,7 @@ Business relations:
 - "[SUB] is a company based in [OBJ]"
 - "[SUB] is a company invested in by [OBJ]"
 - "[SUB] is a company advised by [OBJ]"
-- "[SUB] is a company specializing in industry [OBJ]"
+- "[SUB] is a company focusing in industry [OBJ]"
 
 Sports relations:
 - "[SUB] is a team playing in [OBJ]"
