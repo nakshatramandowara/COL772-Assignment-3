@@ -254,7 +254,6 @@ GOLDEN_EN_DEMOS = [
     },
 ]
 
-
 def _format_query(sentence, em1, em2):
     data_point = {"sentText": sentence, "relationMentions": [{"em1Text": em1, "em2Text": em2}]}
     #add markers to sentence text
