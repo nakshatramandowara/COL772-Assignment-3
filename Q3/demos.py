@@ -91,7 +91,7 @@ LABEL_TEMPLATES = {
     "/people/person/religion":                            "{s} is a person whose religion is {o}",
     "/people/person/profession":                          "{s} is a person who works as {o}",
     "/business/person/company":                           "{s} is a person who works for {o}",
-    "/business/company_shareholder/major_shareholder_of": "{s} is a person who runs company {o}",
+    "/business/company_shareholder/major_shareholder_of": "{s} is a person who owns/runs company {o}",
 
     "/business/company/founders":                         "{s} is a company founded by {o}",
     "/business/company/advisors":                         "{s} is a company advised by {o}",
@@ -139,7 +139,7 @@ People relations:
 - "[SUB] is a person whose ethnicity is [OBJ]"
 - "[SUB] is a person who works for [OBJ]"
 - "[SUB] is a person who works as [OBJ]"
-- "[SUB] is a person who runs company [OBJ]"
+- "[SUB] is a person who owns/runs company [OBJ]"
 
 
 Business relations:
