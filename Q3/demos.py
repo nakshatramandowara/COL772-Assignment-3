@@ -170,22 +170,22 @@ IMPORTANT: The relation is DIRECTIONAL — always from Subject to Object. Pay cl
 Below is the relation label handbook with descriptions and examples. Use it to guide your output.:
 {LABEL_DESC_BLOCK}
 In your output, replace [SUB] with the Subject's name and [OBJ] with the Object's name.
-Example: Subject="USA", Object="Texas" → "USA is a location containing Texas"
-Example: Subject="Texas", Object="USA" → "Texas is a location contained in USA"
+Example: Subject="USA", Object="Texas" → "USA is a location bigger than Texas"
+Example: Subject="Texas", Object="USA" → "Texas is a location smaller than USA"
 Example: Subject ="Modi", Object = "India" → "Modi is a person with nationality India"
 Example: Subject ="Modi", Object = "Gujarat" → "Modi is a person who lived in Gujarat" 
 
 SPECIFICITY: When multiple relations could apply, choose the most specific one.
 
 Example: Subject="China", Object="Beijing" → "China is a nation whose capital is Beijing" (capital is more specific than just containing)
-Example" Subject ="Taiwan",Object="China" → "Taiwan is a location contained in China"
+Example" Subject ="Taiwan",Object="China" → "Taiwan is a location smaller than China"
 Example: Subject="John", Object="London"
 Sentence: "John, a London resident for 20 years, suffered a fatal heart attack at his home."
 Output: John is a person whose death was in London (Not residence because death is more specific than residence)
 
 Example: Subject="Beijing", Object="China"
 Sentence: "What China might do is a total wild card that we have put in Beijing's hands."
-Output: Beijing is a location contained in China (The order is swapped compared to before)
+Output: Beijing is a location smaller than China (The order is swapped compared to before)
 
 Output ONLY the relation with actual entity names, nothing else."""
 
