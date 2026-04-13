@@ -244,7 +244,7 @@ GOLDEN_EN_DEMOS = [
     {
         "sentence": "It is through a branding event -- when Ms. Lipman interviews Eric E. Schmidt, the chief executive of Google , on June 15 -- that Conde Nast Portfolio will start the long , slow public buildup toward its debut .",
         "em1": "Google", "em2": "Eric E. Schmidt",
-        "label": "/business/company_shareholder/major_shareholders_of",
+        "label": "/business/company_shareholder/major_shareholder_of",
     },
     {   "sentence": "Larry Page and Sergey Brin founded Google while they were Ph.D. students at Stanford.",
         "em1": "Google", "em2": "Larry Page",
