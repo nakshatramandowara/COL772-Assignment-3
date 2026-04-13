@@ -101,7 +101,7 @@ if __name__ == '__main__':
     gc.collect()
 
     # Single model load, batched inference
-    from infer_task3 import run_vllm
+    from infer import run_vllm
     raw_outputs = run_vllm(all_messages, all_choices, "meta-llama/Meta-Llama-3.1-8B-Instruct", tensor_parallel=2)
 
     for ex, raw, choice_map in zip(TEST_EXAMPLES, raw_outputs, all_choice_maps):
