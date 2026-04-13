@@ -260,7 +260,7 @@ def _format_query(sentence, em1, em2):
     data_point = {"sentText": sentence, "relationMentions": [{"em1Text": em1, "em2Text": em2}]}
     #add markers to sentence text
     marked = add_entity_markers(data_point, 0,e1_markers=["[SUB]", "[/SUB]"], e2_markers=["[OBJ]", "[/OBJ]"])
-    return f'Subject: "{em1}" → Object: "{em2}" Sentence: {marked}\n"'
+    return f'Subject: "{em1}" → Object: "{em2}" \n Sentence: {marked}'
 
 
 def _format_answer(ontology_label, em1, em2):
@@ -270,8 +270,6 @@ def _format_answer(ontology_label, em1, em2):
         return template.format(s=em1, o=em2)
     # Fallback for unknown labels
     return f"{em1} NA {em2}"
-
-
 
 
 def get_guided_choices(em1, em2):
@@ -378,7 +376,7 @@ class DemoEngine:
             })
 
         messages.append({"role": "user", "content": _format_query(sentence, em1, em2)})
-        messages.append({"role": "user", "content": "Read the sentence carefully. What specific event or relationship does it describe between Subject and Object?"})
+       
         return messages
 
     def free_index(self):
