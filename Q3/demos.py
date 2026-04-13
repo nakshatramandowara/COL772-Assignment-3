@@ -378,6 +378,7 @@ class DemoEngine:
             })
 
         messages.append({"role": "user", "content": _format_query(sentence, em1, em2)})
+        messages.append({"role": "user", "content": "Read the sentence carefully. What specific event or relationship does it describe between Subject and Object?"})
         return messages
 
     def free_index(self):
