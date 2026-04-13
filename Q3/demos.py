@@ -33,43 +33,45 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 
 
 # ─── Label Templates (ontology → grounded format string) ───
-# {s} = subject entity name, {o} = object entity name
+# = subject entity name, = object entity name
 LABEL_TEMPLATES = {
-    "/location/location/contains":                        "{s} is a location containing {o}",
-    "/location/country/capital":                          "{s} is a nation whose capital is {o}",
-    "/location/country/administrative_divisions":         "{s} is a nation containing {o}",
-    "/location/administrative_division/country":          "{s} is a location contained in {o}",
-    # "/location/capital/country":                          "{s} is a city and the capital of {o}",
-    # "/location/neighborhood/neighborhood_of":             "{s} is a location contained in {o}",
+    "/location/location/contains":                        "is a location containing",
+    "/location/country/capital":                          "is a nation whose capital",
+    "/location/country/administrative_divisions":         "is a nation containing",
+    "/location/administrative_division/country":          "is a location contained in",
+    # "/location/capital/country":                          "is a city and the capital of",
+    # "/location/neighborhood/neighborhood_of":             "is a location contained in",
 
-    "/people/person/nationality":                         "{s} is a person whose nationality is {o}",
-    "/people/person/place_lived":                         "{s} is a person whose residence was in {o}",
-    "/people/deceased_person/place_of_death":             "{s} is a person whose death was in {o}",
-    "/people/person/place_of_birth":                      "{s} is a person whose birth was in {o}",
-    "/people/person/children":                            "{s} is a person whose child is {o}",
-    "/people/person/ethnicity":                           "{s} is a person whose ethnicity is {o}",
-    "/people/person/religion":                            "{s} is a person whose religion is {o}",
-    "/people/person/profession":                          "{s} is a person who works as {o}",
-    "/business/person/company":                           "{s} is a person who works for {o}",
-    "/business/company_shareholder/major_shareholder_of": "{s} is a person who owns/runs company {o}",
+    "/people/person/nationality":                         "is a person whose nationality is",
+    "/people/person/place_lived":                         "is a person whose residence was in",
+    "/people/deceased_person/place_of_death":             "is a person whose death was in",
+    "/people/person/place_of_birth":                      "is a person whose birth was in",
+    "/people/person/children":                            "is a person whose child is",
+    "/people/person/ethnicity":                           "is a person whose ethnicity is",
+    "/people/person/religion":                            "is a person whose religion is",
+    "/people/person/profession":                          "is a person who works as",
+    "/business/person/company":                           "is a person who works for",
+    "/business/company_shareholder/major_shareholder_of": "is a person who owns/runs company",
 
-    "/business/company/founders":                         "{s} is a company founded by {o}",
-    "/business/company/advisors":                         "{s} is a company advised by {o}",
-    "/business/company/industry":                         "{s} is a company focusing in industry {o} ",
-    "/business/company/place_founded":                    "{s} is a company based in {o}",
-    "/business/company/major_shareholders":               "{s} is a company invested in by {o}",
+    "/business/company/founders":                         "is a company founded by",
+    "/business/company/advisors":                         "is a company advised by",
+    "/business/company/industry":                         "is a company focusing in industry",
+    "/business/company/place_founded":                    "is a company based in",
+    "/business/company/major_shareholders":               "is a company invested in by",
 
-    "/sports/sports_team_location/teams":                 "{s} is a location hosting team {o}",
-    "/sports/sports_team/location":                       "{s} is a team playing in {o}",
+    "/sports/sports_team_location/teams":                 "is a location hosting team",
+    "/sports/sports_team/location":                       "is a team playing in",
     
     
-    "/people/ethnicity/geographic_distribution":          "{s} is an ethnicity found in {o}",
-    "/people/ethnicity/people":                           "{s} is an ethnicity of person {o}",
+    "/people/ethnicity/geographic_distribution":          "is an ethnicity found in",
+    "/people/ethnicity/people":                           "is an ethnicity of person",
 
 }
+SUFFIX_TO_LABEL = {v: k for k, v in LABEL_TEMPLATES.items()}
+
 
 # # Generic X/Y versions for the label handbook in system prompt
-# LABEL_MAP_XY = {k: v.format(s="X", o="Y") for k, v in LABEL_TEMPLATES.items()}
+# LABEL_MAP_XY = {k: v.format(s="X""Y") for k, v in LABEL_TEMPLATES.items()}
 # LABEL_MAP_XY_INV = {v: k for k, v in LABEL_MAP_XY.items()}
 
 # ─── Lang map files ───
@@ -228,14 +230,14 @@ def _format_answer(ontology_label, em1, em2):
     """Grounded answer: actual entity names in the label."""
     template = LABEL_TEMPLATES.get(ontology_label)
     if template:
-        return template.format(s=em1, o=em2)
+        return f"{em1} {template} {em2}"
     # Fallback for unknown labels
     return f"{em1} NA {em2}"
 
 
-def get_guided_choices(em1, em2):
+def get_guided_choices():
     """Generate the list of valid grounded labels for constrained decoding."""
-    return [t.format(s=em1, o=em2) for t in LABEL_TEMPLATES.values()]
+    return list(LABEL_TEMPLATES.values())
 
 
 def _flatten_demos(data, label_map=None):
@@ -336,7 +338,8 @@ class DemoEngine:
                 "content": _format_answer(en_label, d["em1"], d["em2"])
             })
 
-        messages.append({"role": "user", "content": _format_query(sentence, em1, em2)})
+        messages.append({"role": "user", "content": _format_query(sentence, em1, em2)})  
+        messages.append({"role": "assistant", "content": em1})
        
         return messages
 
