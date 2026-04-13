@@ -130,8 +130,11 @@ if __name__ == '__main__':
     for (sent_idx, mention_idx, em1, em2), raw_text, choice_map in zip(prompt_map, raw_outputs, all_choice_maps):
         
         en_label = choice_map.get(raw_text.strip(), "NA")
-        if(en_label == "NA"):
-            print(f"Warning: Unrecognized model output '{raw_text.strip()}' for mention {mention_idx} in sentence {sent_idx}. Defaulting to 'NA'.")
+        if en_label == "NA":
+            print(f"MISS sent={sent_idx} mention={mention_idx}")
+            print(f"  raw_text={repr(raw_text)}")
+            print(f"  em1={repr(em1)} em2={repr(em2)}")
+            print(f"  choice_map_keys={list(choice_map.keys())[:2]}")
         en_label = postprocess_label(en_label, em1, em2)
 
         if args.lang == "en" or en_label == "NA":
