@@ -340,7 +340,7 @@ class DemoEngine:
             })
 
         messages.append({"role": "user", "content": _format_query(sentence, em1, em2)})  
-        messages.append({"role": "assistant", "content": em1})
+        messages.append({"role": "assistant", "content": f"'Subject: \"{em1}\" → Object: \"{em2}\"\\n{em1} "})
        
         return messages
 
