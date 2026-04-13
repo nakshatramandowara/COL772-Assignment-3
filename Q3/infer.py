@@ -90,7 +90,7 @@ if __name__ == '__main__':
 
     # Load test data
     print(f"Loading test data from {args.test_file}...")
-    if args.lang == "en":
+    if args.lang == "en" and args.max_test_samples!=-1:
         test_data = load_jsonl2(args.test_file)[:args.max_test_samples]
     else:
         test_data = load_jsonl2(args.test_file)
