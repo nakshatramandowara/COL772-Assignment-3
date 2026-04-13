@@ -73,7 +73,7 @@ if __name__ == '__main__':
     parser.add_argument("--tensor_parallel", type=int, default=2)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--model_name", type=str, default="meta-llama/Meta-Llama-3.1-8B-Instruct")
-    parser.add_argument("--max_test_samples", type=int, default=300)
+    parser.add_argument("--max_test_samples", type=int, default=-1)
     args = parser.parse_args()
 
     if not os.path.exists(args.test_file):
@@ -91,7 +91,7 @@ if __name__ == '__main__':
     # Load test data
     print(f"Loading test data from {args.test_file}...")
     if args.lang == "en":
-        test_data = load_jsonl2(args.test_file)[1000:1000+args.max_test_samples]
+        test_data = load_jsonl2(args.test_file)[:args.max_test_samples]
     else:
         test_data = load_jsonl2(args.test_file)
     print(f"Test sentences: {len(test_data)}")
