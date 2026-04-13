@@ -38,7 +38,7 @@ LABEL_TEMPLATES = {
     "/location/location/contains":                        "is a location containing",
     "/location/country/capital":                          "is a nation whose capital",
     "/location/country/administrative_divisions":         "is a nation containing",
-    "/location/administrative_division/country":          "is a location contained in",
+    "/location/administrative_division/country":          "is a location situated in",
     # "/location/capital/country":                          "is a city and the capital of",
     # "/location/neighborhood/neighborhood_of":             "is a location contained in",
 
@@ -51,7 +51,7 @@ LABEL_TEMPLATES = {
     "/people/person/religion":                            "is a person whose religion is",
     "/people/person/profession":                          "is a person who works as",
     "/business/person/company":                           "is a person who works for",
-    "/business/company_shareholder/major_shareholder_of": "is a person who owns/runs company",
+    "/business/company_shareholder/major_shareholder_of": "is a person who owns company",
 
     "/business/company/founders":                         "is a company founded by",
     "/business/company/advisors":                         "is a company advised by",
@@ -87,9 +87,10 @@ LANG_TRAIN_FILES = {
 #- "[SUB] is a neighborhood of [OBJ]"
 LABEL_DESC_BLOCK = """Location relations:
 - "[SUB] is a location containing [OBJ]"
-- "[SUB] is a location contained in [OBJ]"
-- "[SUB] is a nation whose capital is [OBJ]" ([SUB] must be a nation)
 - "[SUB] is a nation containing [OBJ]" ([SUB] must be a nation)
+- "[SUB] is a location situated in [OBJ]"
+- "[SUB] is a nation whose capital is [OBJ]" ([SUB] must be a nation)
+
 
 People relations:
 - "[SUB] is a person whose nationality is [OBJ]" ([OBJ] MUST be a nation/country)
@@ -101,7 +102,7 @@ People relations:
 - "[SUB] is a person whose ethnicity is [OBJ]"
 - "[SUB] is a person who works for [OBJ]"
 - "[SUB] is a person who works as [OBJ]"
-- "[SUB] is a person who owns/runs company [OBJ]"
+- "[SUB] is a person who owns company [OBJ]"
 
 
 Business relations:

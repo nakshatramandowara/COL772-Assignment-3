@@ -39,8 +39,12 @@ def run_vllm(all_prompts, model_name, tensor_parallel):
     choices= get_guided_choices()
     formatted_prompts = []
     for messages in tqdm(all_prompts, desc="Formatting prompts"):
+        # Pop the partial assistant message before templating
+        partial = messages.pop()  # {"role": "assistant", "content": em1}
         text = tokenizer.apply_chat_template(
-            messages, tokenize=False, continue_final_message=True)
+            messages, tokenize=False, add_generation_prompt=True)
+        # Manually append the partial assistant prefix
+        text += partial["content"]
         formatted_prompts.append(text)
 
     
