@@ -52,6 +52,8 @@ def postprocess_label(en_label, em1, em2):
         print("Swap")
         return "/location/location/contains"
     # nationality → place_lived if object isn't a country
+    if en_label =="/location/location/contains" and em1 in COUNTRIES:
+        return "/location/country/administrative_divisions"
     if en_label == "/people/person/nationality" and em2 not in COUNTRIES:
         return "/people/person/place_lived"
     if en_label == "/location/administrative_division/country" and em2 not in COUNTRIES:
@@ -72,10 +74,10 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 # ─── Label Templates (ontology → grounded format string) ───
 # {s} = subject entity name, {o} = object entity name
 LABEL_TEMPLATES = {
-    "/location/location/contains":                        "{s} is a location containing {o}",
+    "/location/location/contains":                        "{s} is a location bigger than {o}",
     "/location/country/capital":                          "{s} is a nation whose capital is {o}",
-    "/location/country/administrative_divisions":         "{s} is a nation containing {o}",
-    "/location/administrative_division/country":          "{s} is a location contained in {o}",
+    # "/location/country/administrative_divisions":         "{s} is a nation containing {o}",
+    "/location/administrative_division/country":          "{s} is a location smaller than {o}",
     # "/location/capital/country":                          "{s} is a city and the capital of {o}",
     # "/location/neighborhood/neighborhood_of":             "{s} is a location contained in {o}",
 
@@ -104,7 +106,10 @@ LABEL_TEMPLATES = {
     "/people/ethnicity/people":                           "{s} is an ethnicity of person {o}",
 
 }
-
+DEMO_LABEL_REMAP = {
+    "/location/country/administrative_divisions": "/location/location/contains",
+    "/location/neighborhood/neighborhood_of":     "/location/administrative_division/country",
+}
 # # Generic X/Y versions for the label handbook in system prompt
 # LABEL_MAP_XY = {k: v.format(s="X", o="Y") for k, v in LABEL_TEMPLATES.items()}
 # LABEL_MAP_XY_INV = {v: k for k, v in LABEL_MAP_XY.items()}
@@ -120,11 +125,13 @@ LANG_TRAIN_FILES = {
 
 # - "[SUB] is a city and the capital of [OBJ]" ([OBJ] must be a country)
 #- "[SUB] is a neighborhood of [OBJ]"
+#-"[SUB] is a nation containing [OBJ]" ([SUB] must be a nation)
+
 LABEL_DESC_BLOCK = """Location relations:
-- "[SUB] is a location containing [OBJ]"
+- "[SUB] is a location bigger than [OBJ]" (It contains the other)
+- "[SUB] is a location smaller than [OBJ]"(It is contained within the other)
 - "[SUB] is a nation whose capital is [OBJ]" ([SUB] must be a nation)
-- "[SUB] is a nation containing [OBJ]" ([SUB] must be a nation)
-- "[SUB] is a location contained in [OBJ]"
+
 
 People relations:
 - "[SUB] is a person whose nationality is [OBJ]" ([OBJ] MUST be a nation/country)
@@ -362,6 +369,7 @@ class DemoEngine:
         messages = [{"role": "system", "content": SYSTEM_PROMPT}]
         for d in all_demos:
             en_label = d.get("en_label", d.get("label"))
+            en_label = DEMO_LABEL_REMAP.get(en_label, en_label)  # remap if needed f
             if en_label not in LABEL_TEMPLATES:
                 continue  # skip demos with unknown labels
             messages.append({
