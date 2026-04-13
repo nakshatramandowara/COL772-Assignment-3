@@ -76,7 +76,7 @@ LABEL_TEMPLATES = {
     "/location/country/capital":                          "{s} is a nation whose capital is {o}",
     "/location/country/administrative_divisions":         "{s} is a nation containing {o}",
     "/location/administrative_division/country":          "{s} is a location inside of {o}",
-    "/location/capital/country":                           "{s} is a city which is the capital of {o}",
+    "/location/capital/country":                          "{s} is a city and the capital of {o}",
     "/location/neighborhood/neighborhood_of":             "{s} is a neighborhood in {o}",
 
     "/people/person/nationality":                         "{s} is a person whose nationality is {o}",
@@ -260,7 +260,7 @@ def _format_query(sentence, em1, em2):
     data_point = {"sentText": sentence, "relationMentions": [{"em1Text": em1, "em2Text": em2}]}
     #add markers to sentence text
     marked = add_entity_markers(data_point, 0,e1_markers=["[SUB]", "[/SUB]"], e2_markers=["[OBJ]", "[/OBJ]"])
-    return f'Sentence: {marked}\nSubject: "{em1}" → Object: "{em2}"'
+    return f'Subject: "{em1}" → Object: "{em2}" Sentence: {marked}\n"'
 
 
 def _format_answer(ontology_label, em1, em2):
