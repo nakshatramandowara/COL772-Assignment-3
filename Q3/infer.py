@@ -34,7 +34,7 @@ def run_vllm(all_prompts, all_choices, model_name, tensor_parallel):
         model=model_name,
         tensor_parallel_size=tensor_parallel,
         dtype="half",
-        max_model_len=4096,
+        max_model_len=8192,
         gpu_memory_utilization=0.8,
         enforce_eager=True,
     )
