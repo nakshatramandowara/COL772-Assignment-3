@@ -76,3 +76,4 @@ def load_label_map(lang):
     label_map = {v: k for k, v in label_map.items()}
     if lang == "kn":  # fix known typo in provided map
         label_map["/ಸ್ಥಳ/ದೇಶ/ರಾಜಧಾನ"] = "/location/country/capital"
+    return label_map
