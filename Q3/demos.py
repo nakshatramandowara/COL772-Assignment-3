@@ -77,7 +77,7 @@ LABEL_TEMPLATES = {
     "/location/country/administrative_divisions":         "{s} is a nation containing {o}",
     "/location/administrative_division/country":          "{s} is a location contained in {o}",
     # "/location/capital/country":                          "{s} is a city and the capital of {o}",
-    "/location/neighborhood/neighborhood_of":             "{s} is a neighborhood of {o}",
+    "/location/neighborhood/neighborhood_of":             "{s} is a location contained in {o}",
 
     "/people/person/nationality":                         "{s} is a person whose nationality is {o}",
     "/people/person/place_lived":                         "{s} is a person whose residence was in {o}",
@@ -119,13 +119,12 @@ LANG_TRAIN_FILES = {
 }
 
 # - "[SUB] is a city and the capital of [OBJ]" ([OBJ] must be a country)
+#- "[SUB] is a neighborhood of [OBJ]"
 LABEL_DESC_BLOCK = """Location relations:
 - "[SUB] is a location containing [OBJ]"
 - "[SUB] is a nation whose capital is [OBJ]" ([SUB] must be a nation)
 - "[SUB] is a nation containing [OBJ]" ([SUB] must be a nation)
-- "[SUB] is a location contained in [OBJ]" ([OBJ] must be a nation)
-- "[SUB] is a neighborhood of [OBJ]"
-
+- "[SUB] is a location contained in [OBJ]"
 
 People relations:
 - "[SUB] is a person whose nationality is [OBJ]" ([OBJ] MUST be a nation/country)
