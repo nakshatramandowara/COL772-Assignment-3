@@ -53,7 +53,7 @@ if __name__ == "__main__":
     id2label = {v: k for k, v in label2id.items()}
     print(f"Model loaded. Classes: {len(label2id)}")
     # Label map: english → target language
-    en_to_lang = load_label_map(args.lang) #will return {} for english, and the reverse map for other languages
+    en_to_lang = load_label_map(args.lang, invert=False) #will return {} for english, and en to lang map for other languages
 
     # Special token ids for position extraction
     em2_close_id = tokenizer.convert_tokens_to_ids("[/EM2]")
