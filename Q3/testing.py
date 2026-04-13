@@ -79,13 +79,7 @@ if __name__ == '__main__':
         messages = engine.build_prompt(ex["sentence"], ex["em1"], ex["em2"])
         all_messages.append(messages)
 
-        choices = get_guided_choices(ex["em1"], ex["em2"])
-        all_choices.append(choices)
-        all_choice_maps.append({
-            t.format(s=ex["em1"], o=ex["em2"]): k
-            for k, t in LABEL_TEMPLATES.items()
-        })
-
+        choices = get_guided_choices()
         print("=" * 80)
         print("FULL PROMPT")
         print("=" * 80)
@@ -100,13 +94,12 @@ if __name__ == '__main__':
     del engine
     gc.collect()
 
-    # Single model load, batched inference
+    # Single mode load, batched inference
     from infer import run_vllm
-    raw_outputs = run_vllm(all_messages, all_choices, "meta-llama/Meta-Llama-3.1-8B-Instruct", tensor_parallel=2)
+    raw_outputs = run_vllm(all_messages, "meta-llama/Meta-Llama-3.1-8B-Instruct", tensor_parallel=2)
 
-    for ex, raw, choice_map in zip(TEST_EXAMPLES, raw_outputs, all_choice_maps):
-        parsed = choice_map.get(raw.strip(), "NA")
-        parsed = postprocess_label(parsed, ex["em1"], ex["em2"])
+    for ex, raw in zip(TEST_EXAMPLES, raw_outputs):
+        parsed = postprocess_label(raw.strip(), ex["em1"], ex["em2"])
         expected = ex.get("label", "")
         print("\n" + "=" * 80)
         print(f"RAW OUTPUT: '{raw}'")
