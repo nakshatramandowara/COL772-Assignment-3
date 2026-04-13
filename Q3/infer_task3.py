@@ -6,18 +6,14 @@ Constrained decoding via guided_choice — output is guaranteed valid.
 
 import os
 os.environ["VLLM_ATTENTION_BACKEND"] = "TORCH_SDPA"
-import sys
 
-# Adds the parent directory (A) to the search path
-sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-
-from Q1.util import load_jsonl2
-sys.modules["flashinfer"] = None
-sys.modules["flashinfer.decode"] = None
-sys.modules["flashinfer.prefill"] = None
-sys.modules["flashinfer.jit"] = None
-sys.modules["flashinfer.jit.core"] = None
-sys.modules["flashinfer.jit.cpp_ext"] = None
+from common import load_jsonl2, load_label_map
+# sys.modules["flashinfer"] = None
+# sys.modules["flashinfer.decode"] = None
+# sys.modules["flashinfer.prefill"] = None
+# sys.modules["flashinfer.jit"] = None
+# sys.modules["flashinfer.jit.core"] = None
+# sys.modules["flashinfer.jit.cpp_ext"] = None
 
 import json
 import argparse
@@ -69,9 +65,9 @@ def run_vllm(all_prompts, all_choices, model_name, tensor_parallel):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument("lang", type=str, choices=["en", "hi", "kn", "or", "tcy"])
-    parser.add_argument("--test_file", type=str, default="en_sft_dataset/valid.jsonl")
-    parser.add_argument("--output_dir", type=str, default="Q3/outputs")
-    parser.add_argument("--data_dir", type=str, default="sft_dataset")
+    parser.add_argument("--test_file", type=str, default="../en_sft_dataset/valid.jsonl")
+    parser.add_argument("--output_dir", type=str, default="outputs")
+    parser.add_argument("--data_dir", type=str, default="../sft_dataset")
     parser.add_argument("--num_demos", type=int, default=7)
     parser.add_argument("--golden_demos", type=int, default=3)
     parser.add_argument("--tensor_parallel", type=int, default=2)

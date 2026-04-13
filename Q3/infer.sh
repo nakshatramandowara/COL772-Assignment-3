@@ -1,3 +1,7 @@
+# This script should run the inference
+
+#!/bin/bash
+
 LABEL_TEMPLATES = {
     "/location/location/contains":                        "LOCATION:{s} is a location containing {o}",
     "/people/person/nationality":                         "PEOPLE:{s} is a person with nationality {o}",
@@ -25,3 +29,11 @@ LABEL_TEMPLATES = {
     "/people/person/profession":                          "PEOPLE:{s} is a person with profession {o}",
     
 }
+
+
+
+lang=$1
+test_file_path=$2
+OUTPUT_DIR=$3
+
+python infer.py --lang $lang --test_path $test_file_path --output_dir $OUTPUT_DIR

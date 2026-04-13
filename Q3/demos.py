@@ -1,10 +1,10 @@
-"""
-Demo selection and prompt construction for Task 3.
-Uses [SUB]/[OBJ] entity markers in sentence text.
-Subject/Object framing for directionality.
-Grounded generation: model outputs labels with actual entity names.
-"""
-# Add to demos.py
+import os
+
+import random
+from common import load_jsonl2,load_label_map,add_entity_markers
+import numpy as np
+from sklearn.feature_extraction.text import TfidfVectorizer
+
 COUNTRIES = {
     "Afghanistan", "Albania", "Algeria", "Andorra", "Angola", "Antigua and Barbuda",
     "Argentina", "Armenia", "Australia", "Austria", "Azerbaijan", "Bahamas", "Bahrain",
@@ -62,13 +62,6 @@ def postprocess_label(en_label, em1, em2):
     #     return "/location/administrative_division/country"
 
     return en_label
-
-import os
-
-import random
-from common import load_jsonl2,load_label_map,add_entity_markers
-import numpy as np
-from sklearn.feature_extraction.text import TfidfVectorizer
 
 
 # ─── Label Templates (ontology → grounded format string) ───
@@ -195,11 +188,16 @@ GOLDEN_EN_DEMOS = [
        "em1": "Jason Rhoades",
        "em2": "Los Angeles",
        "label": "/people/deceased_person/place_of_death"},
-    {
-        "sentence": "The devastating earthquake destroyed several villages in Sichuan Province, China, leaving thousands homeless.",
-        "em1": "China", "em2": "Sichuan Province",
-        "label": "/location/country/administrative_divisions",
-    },
+    {"sentence" :" But in the post-post-cold war , Europe can't unite on anything -- even on an energy policy -- so it is being pushed around by Russia .",
+     "em1"  : "Europe",
+      "em2"  : "Russia",
+      "label" : "/location/location/contains",
+      },
+    # {
+    #     "sentence": "The devastating earthquake destroyed several villages in Sichuan Province, China, leaving thousands homeless.",
+    #     "em1": "China", "em2": "Sichuan Province",
+    #     "label": "/location/country/administrative_divisions",
+    # },
     {
         "sentence": "Paris has long been considered the cultural heart of France.",
         "em1": "Paris", "em2": "France",
@@ -240,11 +238,11 @@ GOLDEN_EN_DEMOS = [
         "em1": "Steve Jobs", "em2": "San Francisco",
         "label": "/people/person/place_of_birth",
     },
-    {
-        "sentence": "The Nobel laureate Alexander Solzhenitsyn died in Moscow at the age of 89.",
-        "em1": "Alexander Solzhenitsyn", "em2": "Moscow",
-        "label": "/people/deceased_person/place_of_death",
-    },
+    # {
+    #     "sentence": "The Nobel laureate Alexander Solzhenitsyn died in Moscow at the age of 89.",
+    #     "em1": "Alexander Solzhenitsyn", "em2": "Moscow",
+    #     "label": "/people/deceased_person/place_of_death",
+    # },
     {
         "sentence": "It is through a branding event -- when Ms. Lipman interviews Eric E. Schmidt, the chief executive of Google , on June 15 -- that Conde Nast Portfolio will start the long , slow public buildup toward its debut .",
         "em1": "Google", "em2": "Eric E. Schmidt",
@@ -254,11 +252,11 @@ GOLDEN_EN_DEMOS = [
         "em1": "Google", "em2": "Larry Page",
         "label": "/business/company/founders",
     },
-    {
-        "sentence": "Williamsburg, once a quiet Brooklyn neighborhood, has become a hotspot for young professionals.",
-        "em1": "Williamsburg", "em2": "Brooklyn",
-        "label": "/location/administrative_division/country",
-    },
+    # {
+    #     "sentence": "Williamsburg, once a quiet Brooklyn neighborhood, has become a hotspot for young professionals.",
+    #     "em1": "Williamsburg", "em2": "Brooklyn",
+    #     "label": "/location/administrative_division/country",
+    # },
 ]
 
 def _format_query(sentence, em1, em2):
