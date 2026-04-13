@@ -76,8 +76,8 @@ LABEL_TEMPLATES = {
     "/location/country/capital":                          "{s} is a nation whose capital is {o}",
     "/location/country/administrative_divisions":         "{s} is a nation containing {o}",
     "/location/administrative_division/country":          "{s} is a location contained in {o}",
-    "/location/capital/country":                          "{s} is a city and the capital of {o}",
-    "/location/neighborhood/neighborhood_of":             "{s} is a neighborhood in {o}",
+    # "/location/capital/country":                          "{s} is a city and the capital of {o}",
+    "/location/neighborhood/neighborhood_of":             "{s} is a neighborhood of {o}",
 
     "/people/person/nationality":                         "{s} is a person whose nationality is {o}",
     "/people/person/place_lived":                         "{s} is a person whose residence was in {o}",
@@ -118,13 +118,13 @@ LANG_TRAIN_FILES = {
     "tcy": "tcy_val.jsonl",
 }
 
+# - "[SUB] is a city and the capital of [OBJ]" ([OBJ] must be a country)
 LABEL_DESC_BLOCK = """Location relations:
 - "[SUB] is a location containing [OBJ]"
 - "[SUB] is a nation whose capital is [OBJ]" ([SUB] must be a nation)
 - "[SUB] is a nation containing [OBJ]" ([SUB] must be a nation)
 - "[SUB] is a location contained in [OBJ]" ([OBJ] must be a nation)
-- "[SUB] is a city and the capital of [OBJ]" ([OBJ] must be a country)
-- "[SUB] is a neighborhood in [OBJ]"
+- "[SUB] is a neighborhood of [OBJ]"
 
 
 People relations:
@@ -179,7 +179,7 @@ Output: John is a person whose death was in London (Not residence because death 
 
 Example: Subject="Beijing", Object="China"
 Sentence: "What China might do is a total wild card that we have put in Beijing's hands."
-Output: Beijing is a city and the capital of China (The order is swapped compared to before)
+Output: Beijing is a location contained in China (The order is swapped compared to before)
 
 Output ONLY the relation with actual entity names, nothing else."""
 
