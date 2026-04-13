@@ -29,6 +29,11 @@ TEST_EXAMPLES = [
      "em1"  : "Europe",
       "em2"  : "Russia",
       "label" : "/location/location/contains",
+      },{
+      "sentence" : " In good-naturedly dodging the question , Mr. Bush noted that he himself had failed to carry Connecticut twice , despite having been born in New Haven in 1946 .",
+      "em1"  : "Connecticut",
+      "em2"  : "New Haven",
+      "label" : "/location/location/contains"
       },
 
     #   {"sentence": "If Bill Gates had to worry about health insurance would he have started Microsoft?",
