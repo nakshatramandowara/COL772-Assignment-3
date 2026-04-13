@@ -320,7 +320,7 @@ class DemoEngine:
                 self.demos.extend(_flatten_demos(lang_data, label_map=lmap))
 
         # English fill
-        en_path = os.path.join("en_sft_dataset", "train.jsonl")
+        en_path = os.path.join("..","en_sft_dataset", "train.jsonl")
         en_data = load_jsonl2(en_path)
         self.demos.extend(_flatten_demos(en_data)[:7000])
 
