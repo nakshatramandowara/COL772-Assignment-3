@@ -1,10 +1,10 @@
-import os
-
-import random
-from common import load_jsonl2,load_label_map,add_entity_markers
-import numpy as np
-from sklearn.feature_extraction.text import TfidfVectorizer
-
+"""
+Demo selection and prompt construction for Task 3.
+Uses [SUB]/[OBJ] entity markers in sentence text.
+Subject/Object framing for directionality.
+Grounded generation: model outputs labels with actual entity names.
+"""
+# Add to demos.py
 COUNTRIES = {
     "Afghanistan", "Albania", "Algeria", "Andorra", "Angola", "Antigua and Barbuda",
     "Argentina", "Armenia", "Australia", "Austria", "Azerbaijan", "Bahamas", "Bahrain",
@@ -52,8 +52,6 @@ def postprocess_label(en_label, em1, em2):
         print("Swap")
         return "/location/location/contains"
     # nationality → place_lived if object isn't a country
-    if en_label =="/location/location/contains" and em1 in COUNTRIES:
-        return "/location/country/administrative_divisions"
     if en_label == "/people/person/nationality" and em2 not in COUNTRIES:
         return "/people/person/place_lived"
     if en_label == "/location/administrative_division/country" and em2 not in COUNTRIES:
@@ -63,14 +61,21 @@ def postprocess_label(en_label, em1, em2):
 
     return en_label
 
+import os
+
+import random
+from common import load_jsonl2,load_label_map,add_entity_markers
+import numpy as np
+from sklearn.feature_extraction.text import TfidfVectorizer
+
 
 # ─── Label Templates (ontology → grounded format string) ───
 # {s} = subject entity name, {o} = object entity name
 LABEL_TEMPLATES = {
-    "/location/location/contains":                        "{s} is a location bigger than {o}",
+    "/location/location/contains":                        "{s} is a location containing {o}",
     "/location/country/capital":                          "{s} is a nation whose capital is {o}",
-    # "/location/country/administrative_divisions":         "{s} is a nation containing {o}",
-    "/location/administrative_division/country":          "{s} is a location smaller than {o}",
+    "/location/country/administrative_divisions":         "{s} is a nation containing {o}",
+    "/location/administrative_division/country":          "{s} is a location contained in {o}",
     # "/location/capital/country":                          "{s} is a city and the capital of {o}",
     # "/location/neighborhood/neighborhood_of":             "{s} is a location contained in {o}",
 
@@ -99,10 +104,7 @@ LABEL_TEMPLATES = {
     "/people/ethnicity/people":                           "{s} is an ethnicity of person {o}",
 
 }
-DEMO_LABEL_REMAP = {
-    "/location/country/administrative_divisions": "/location/location/contains",
-    "/location/neighborhood/neighborhood_of":     "/location/administrative_division/country",
-}
+
 # # Generic X/Y versions for the label handbook in system prompt
 # LABEL_MAP_XY = {k: v.format(s="X", o="Y") for k, v in LABEL_TEMPLATES.items()}
 # LABEL_MAP_XY_INV = {v: k for k, v in LABEL_MAP_XY.items()}
@@ -118,13 +120,11 @@ LANG_TRAIN_FILES = {
 
 # - "[SUB] is a city and the capital of [OBJ]" ([OBJ] must be a country)
 #- "[SUB] is a neighborhood of [OBJ]"
-#-"[SUB] is a nation containing [OBJ]" ([SUB] must be a nation)
-
 LABEL_DESC_BLOCK = """Location relations:
-- "[SUB] is a location bigger than [OBJ]" (It contains the other)
-- "[SUB] is a location smaller than [OBJ]"(It is contained within the other)
+- "[SUB] is a location containing [OBJ]"
 - "[SUB] is a nation whose capital is [OBJ]" ([SUB] must be a nation)
-
+- "[SUB] is a nation containing [OBJ]" ([SUB] must be a nation)
+- "[SUB] is a location contained in [OBJ]"
 
 People relations:
 - "[SUB] is a person whose nationality is [OBJ]" ([OBJ] MUST be a nation/country)
@@ -163,22 +163,22 @@ IMPORTANT: The relation is DIRECTIONAL — always from Subject to Object. Pay cl
 Below is the relation label handbook with descriptions and examples. Use it to guide your output.:
 {LABEL_DESC_BLOCK}
 In your output, replace [SUB] with the Subject's name and [OBJ] with the Object's name.
-Example: Subject="USA", Object="Texas" → "USA is a location bigger than Texas"
-Example: Subject="Texas", Object="USA" → "Texas is a location smaller than USA"
+Example: Subject="USA", Object="Texas" → "USA is a location containing Texas"
+Example: Subject="Texas", Object="USA" → "Texas is a location contained in USA"
 Example: Subject ="Modi", Object = "India" → "Modi is a person with nationality India"
 Example: Subject ="Modi", Object = "Gujarat" → "Modi is a person who lived in Gujarat" 
 
 SPECIFICITY: When multiple relations could apply, choose the most specific one.
 
 Example: Subject="China", Object="Beijing" → "China is a nation whose capital is Beijing" (capital is more specific than just containing)
-Example" Subject ="Taiwan",Object="China" → "Taiwan is a location smaller than China"
+Example" Subject ="Taiwan",Object="China" → "Taiwan is a location contained in China"
 Example: Subject="John", Object="London"
 Sentence: "John, a London resident for 20 years, suffered a fatal heart attack at his home."
 Output: John is a person whose death was in London (Not residence because death is more specific than residence)
 
 Example: Subject="Beijing", Object="China"
 Sentence: "What China might do is a total wild card that we have put in Beijing's hands."
-Output: Beijing is a location smaller than China (The order is swapped compared to before)
+Output: Beijing is a location contained in China (The order is swapped compared to before)
 
 Output ONLY the relation with actual entity names, nothing else."""
 
@@ -188,16 +188,11 @@ GOLDEN_EN_DEMOS = [
        "em1": "Jason Rhoades",
        "em2": "Los Angeles",
        "label": "/people/deceased_person/place_of_death"},
-    {"sentence" :" But in the post-post-cold war , Europe can't unite on anything -- even on an energy policy -- so it is being pushed around by Russia .",
-     "em1"  : "Europe",
-      "em2"  : "Russia",
-      "label" : "/location/location/contains",
-      },
-    # {
-    #     "sentence": "The devastating earthquake destroyed several villages in Sichuan Province, China, leaving thousands homeless.",
-    #     "em1": "China", "em2": "Sichuan Province",
-    #     "label": "/location/country/administrative_divisions",
-    # },
+    {
+        "sentence": "The devastating earthquake destroyed several villages in Sichuan Province, China, leaving thousands homeless.",
+        "em1": "China", "em2": "Sichuan Province",
+        "label": "/location/country/administrative_divisions",
+    },
     {
         "sentence": "Paris has long been considered the cultural heart of France.",
         "em1": "Paris", "em2": "France",
@@ -238,25 +233,25 @@ GOLDEN_EN_DEMOS = [
         "em1": "Steve Jobs", "em2": "San Francisco",
         "label": "/people/person/place_of_birth",
     },
-    # {
-    #     "sentence": "The Nobel laureate Alexander Solzhenitsyn died in Moscow at the age of 89.",
-    #     "em1": "Alexander Solzhenitsyn", "em2": "Moscow",
-    #     "label": "/people/deceased_person/place_of_death",
-    # },
+    {
+        "sentence": "The Nobel laureate Alexander Solzhenitsyn died in Moscow at the age of 89.",
+        "em1": "Alexander Solzhenitsyn", "em2": "Moscow",
+        "label": "/people/deceased_person/place_of_death",
+    },
     {
         "sentence": "It is through a branding event -- when Ms. Lipman interviews Eric E. Schmidt, the chief executive of Google , on June 15 -- that Conde Nast Portfolio will start the long , slow public buildup toward its debut .",
         "em1": "Google", "em2": "Eric E. Schmidt",
-        "label": "/business/company/investors",
+        "label": "/business/company_shareholder/major_shareholders_of",
     },
     {   "sentence": "Larry Page and Sergey Brin founded Google while they were Ph.D. students at Stanford.",
         "em1": "Google", "em2": "Larry Page",
         "label": "/business/company/founders",
     },
-    # {
-    #     "sentence": "Williamsburg, once a quiet Brooklyn neighborhood, has become a hotspot for young professionals.",
-    #     "em1": "Williamsburg", "em2": "Brooklyn",
-    #     "label": "/location/administrative_division/country",
-    # },
+    {
+        "sentence": "Williamsburg, once a quiet Brooklyn neighborhood, has become a hotspot for young professionals.",
+        "em1": "Williamsburg", "em2": "Brooklyn",
+        "label": "/location/administrative_division/country",
+    },
 ]
 
 def _format_query(sentence, em1, em2):
@@ -367,7 +362,6 @@ class DemoEngine:
         messages = [{"role": "system", "content": SYSTEM_PROMPT}]
         for d in all_demos:
             en_label = d.get("en_label", d.get("label"))
-            en_label = DEMO_LABEL_REMAP.get(en_label, en_label)  # remap if needed f
             if en_label not in LABEL_TEMPLATES:
                 continue  # skip demos with unknown labels
             messages.append({
