@@ -6,14 +6,14 @@ Constrained decoding via guided_choice — output is guaranteed valid.
 
 import os
 os.environ["VLLM_ATTENTION_BACKEND"] = "TORCH_SDPA"
-
+import sys
 from common import load_jsonl2, load_label_map
-# sys.modules["flashinfer"] = None
-# sys.modules["flashinfer.decode"] = None
-# sys.modules["flashinfer.prefill"] = None
-# sys.modules["flashinfer.jit"] = None
-# sys.modules["flashinfer.jit.core"] = None
-# sys.modules["flashinfer.jit.cpp_ext"] = None
+sys.modules["flashinfer"] = None
+sys.modules["flashinfer.decode"] = None
+sys.modules["flashinfer.prefill"] = None
+sys.modules["flashinfer.jit"] = None
+sys.modules["flashinfer.jit.core"] = None
+sys.modules["flashinfer.jit.cpp_ext"] = None
 
 import json
 import argparse
