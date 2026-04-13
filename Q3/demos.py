@@ -56,8 +56,8 @@ def postprocess_label(en_label, em1, em2):
         return "/people/person/place_lived"
     if en_label == "/location/administrative_division/country" and em2 not in COUNTRIES:
         return "/location/neighborhood/neighborhood_of"
-    if en_label == "/location/capital/country":
-        return "/location/administrative_division/country"
+    # if en_label == "/location/capital/country":
+    #     return "/location/administrative_division/country"
 
     return en_label
 
@@ -77,7 +77,7 @@ LABEL_TEMPLATES = {
     "/location/country/administrative_divisions":         "{s} is a nation containing {o}",
     "/location/administrative_division/country":          "{s} is a location contained in {o}",
     # "/location/capital/country":                          "{s} is a city and the capital of {o}",
-    "/location/neighborhood/neighborhood_of":             "{s} is a location contained in {o}",
+    # "/location/neighborhood/neighborhood_of":             "{s} is a location contained in {o}",
 
     "/people/person/nationality":                         "{s} is a person whose nationality is {o}",
     "/people/person/place_lived":                         "{s} is a person whose residence was in {o}",
@@ -250,7 +250,7 @@ GOLDEN_EN_DEMOS = [
     {
         "sentence": "Williamsburg, once a quiet Brooklyn neighborhood, has become a hotspot for young professionals.",
         "em1": "Williamsburg", "em2": "Brooklyn",
-        "label": "/location/neighborhood/neighborhood_of",
+        "label": "/location/administrative_division/country",
     },
 ]
 
