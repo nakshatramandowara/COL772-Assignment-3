@@ -7,7 +7,7 @@ import argparse
 import os
 import torch
 from common import add_entity_markers, load_jsonl2,load_label_map
-import transformers import AutoTokenizer, AutoModel
+from transformers import AutoTokenizer, AutoModel
 from peft import PeftModel
 from util import QwenClassifier
 
