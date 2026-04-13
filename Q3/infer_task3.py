@@ -68,7 +68,7 @@ if __name__ == '__main__':
     parser.add_argument("--test_file", type=str, default="../en_sft_dataset/valid.jsonl")
     parser.add_argument("--output_dir", type=str, default="outputs")
     parser.add_argument("--data_dir", type=str, default="../sft_dataset")
-    parser.add_argument("--num_demos", type=int, default=7)
+    parser.add_argument("--num_demos", type=int, default=8)
     parser.add_argument("--golden_demos", type=int, default=3)
     parser.add_argument("--tensor_parallel", type=int, default=2)
     parser.add_argument("--seed", type=int, default=42)

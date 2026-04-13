@@ -44,7 +44,7 @@ COUNTRIES = {
 def postprocess_label(en_label, em1, em2):
     """Fix nation-specific labels when subject/object isn't a country."""
     # nation containing → location containing if subject isn't a country
-    if "em2" in COUNTRIES and en_label == "business/person/company" and em1 not in COUNTRIES:
+    if em2 in COUNTRIES and en_label == "/business/person/company" and em1 not in COUNTRIES:
         print("Swap")
         return "/people/person/nationality"
     if en_label == "/location/country/administrative_divisions" and em1 not in COUNTRIES:
