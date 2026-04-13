@@ -102,7 +102,7 @@ if __name__ == '__main__':
         parsed = postprocess_label(raw.strip(), ex["em1"], ex["em2"])
         expected = ex.get("label", "")
         print("\n" + "=" * 80)
-        print(f"RAW OUTPUT: '{raw}'")
+        print(f"RAW OUTPUT: '{ex['em1']} {raw} {ex['em2']}'")
         print(f"PARSED:     {parsed}")
         print(f"EXPECTED:   {expected}")
         print(f"MATCH:      {'✓' if parsed == expected else '✗'}")
