@@ -1,9 +1,3 @@
-"""
-Demo selection and prompt construction for Task 3.
-Uses [SUB]/[OBJ] entity markers in sentence text.
-Subject/Object framing for directionality.
-Grounded generation: model outputs labels with actual entity names.
-"""
 
 from countries import COUNTRIES
 

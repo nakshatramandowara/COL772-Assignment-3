@@ -1,13 +1,9 @@
-"""
-Task 3: In-Context Learning for Cross-Lingual Relation Extraction
-Uses Llama-3.1-8B-Instruct via vLLM.
-Constrained decoding via guided_choice — output is guaranteed valid.
-"""
-
+from common import load_jsonl2, load_label_map
 import os
 os.environ["VLLM_ATTENTION_BACKEND"] = "TORCH_SDPA"
+# os.environ["VLLM_ATTENTION_BACKEND"] = "XFORMERS"
 import sys
-from common import load_jsonl2, load_label_map
+
 sys.modules["flashinfer"] = None
 sys.modules["flashinfer.decode"] = None
 sys.modules["flashinfer.prefill"] = None
@@ -19,7 +15,7 @@ import json
 import argparse
 import gc
 from tqdm import tqdm
-from common import load_jsonl2, add_entity_markers, load_label_map
+from common import load_jsonl2,load_label_map
 from demos import (
     DemoEngine, LABEL_TEMPLATES, get_guided_choices,postprocess_label
 )
@@ -36,7 +32,7 @@ def run_vllm(all_prompts, all_choices, model_name, tensor_parallel):
         dtype="half",
         max_model_len=8192,
         gpu_memory_utilization=0.8,
-        enforce_eager=True,
+        enforce_eager=False,
     )
     tokenizer = llm.get_tokenizer()
 
@@ -134,6 +130,8 @@ if __name__ == '__main__':
     for (sent_idx, mention_idx, em1, em2), raw_text, choice_map in zip(prompt_map, raw_outputs, all_choice_maps):
         
         en_label = choice_map.get(raw_text.strip(), "NA")
+        if(en_label == "NA"):
+            print(f"Warning: Unrecognized model output '{raw_text.strip()}' for mention {mention_idx} in sentence {sent_idx}. Defaulting to 'NA'.")
         en_label = postprocess_label(en_label, em1, em2)
 
         if args.lang == "en" or en_label == "NA":

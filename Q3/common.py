@@ -1,5 +1,5 @@
 
-# ─── Utilities ───
+# Utilities 
 import json
 import unicodedata
 import random
