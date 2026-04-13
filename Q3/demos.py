@@ -224,16 +224,16 @@ def _format_query(sentence, em1, em2):
     data_point = {"sentText": sentence, "relationMentions": [{"em1Text": em1, "em2Text": em2}]}
     #add markers to sentence text
     marked = add_entity_markers(data_point, 0,e1_markers=["[SUB]", "[/SUB]"], e2_markers=["[OBJ]", "[/OBJ]"])
-    return f'Sentence: {marked}\nSubject: "{em1}" → Object: "{em2}" '
+    return f'Sentence: {marked}\n '
 
 
 def _format_answer(ontology_label, em1, em2):
     """Grounded answer: actual entity names in the label."""
     template = LABEL_TEMPLATES.get(ontology_label)
     if template:
-        return f"{em1} {template} {em2}"
+        return f'Subject: "{em1}" → Object: "{em2}"\n{em1} {template} {em2}'
     # Fallback for unknown labels
-    return f"{em1} NA {em2}"
+    return f'{em1} NA {em2}'
 
 
 def get_guided_choices():
