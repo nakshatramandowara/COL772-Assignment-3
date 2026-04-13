@@ -175,7 +175,7 @@ Example: Subject="China", Object="Beijing" → "China is a nation whose capital 
 Example" Subject ="Taiwan",Object="China" → "Taiwan is a location inside of China"
 Example: Subject="John", Object="London"
 Sentence: "John, a London resident for 20 years, suffered a fatal heart attack at his home."
-Output: John is a person whose death was in London (death is more specific than residence)
+Output: John is a person whose death was in London (Not residence because death is more specific than residence)
 
 Example: Subject="Beijing", Object="China"
 Sentence: "What China might do is a total wild card that we have put in Beijing's hands."
