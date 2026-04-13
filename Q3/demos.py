@@ -75,7 +75,7 @@ LABEL_TEMPLATES = {
     "/location/location/contains":                        "{s} is a location containing {o}",
     "/location/country/capital":                          "{s} is a nation whose capital is {o}",
     "/location/country/administrative_divisions":         "{s} is a nation containing {o}",
-    "/location/administrative_division/country":          "{s} is a location contained within nation {o}",
+    "/location/administrative_division/country":          "{s} is a location contained in {o}",
     "/location/capital/country":                           "{s} is the capital city of {o}",
     "/location/neighborhood/neighborhood_of":             "{s} is a neighborhood in {o}",
 
@@ -122,7 +122,7 @@ LABEL_DESC_BLOCK = """Location relations:
 - "[SUB] is a location containing [OBJ]"
 - "[SUB] is a nation whose capital is [OBJ]" ([SUB] must be a nation)
 - "[SUB] is a nation containing [OBJ]" ([SUB] must be a nation)
-- "[SUB] is a location contained within nation [OBJ]" ([OBJ] must be a nation) 
+- "[SUB] is a location contained in [OBJ]" ([OBJ] must be a nation) 
 - "[SUB] is the capital city of [OBJ]" ([OBJ] must be a country)
 - "[SUB] is a neighborhood in [OBJ]"
 
@@ -165,14 +165,14 @@ Below is the relation label handbook with descriptions and examples. Use it to g
 {LABEL_DESC_BLOCK}
 In your output, replace [SUB] with the Subject's name and [OBJ] with the Object's name.
 Example: Subject="USA", Object="Texas" → "USA is a location containing Texas"
-Example: Subject="Texas", Object="USA" → "Texas is a location contained in nation USA"
+Example: Subject="Texas", Object="USA" → "Texas is a location contained in USA"
 Example: Subject ="Modi", Object = "India" → "Modi is a person with nationality India"
 Example: Subject ="Modi", Object = "Gujarat" → "Modi is a person who lived in Gujarat" 
 
 SPECIFICITY: When multiple relations could apply, choose the most specific one.
 
 Example: Subject="China", Object="Beijing" → "China is a nation whose capital is Beijing" (capital is more specific than just containing)
-Example" Subject ="Taiwan",Object="China" -> "Taiwan is a location contained in nation China"
+Example" Subject ="Taiwan",Object="China" -> "Taiwan is a location contained in China"
 Example: Subject="John", Object="London"
 Sentence: "John, a London resident for 20 years, suffered a fatal heart attack at his home."
 Output: John is a person whose death was in London (death is more specific than residence)
