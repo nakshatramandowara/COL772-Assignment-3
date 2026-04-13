@@ -104,14 +104,14 @@ if __name__ == '__main__':
     prompt_map = []
     for sent_idx, entry in enumerate(test_data):
         for mention_idx, rm in enumerate(entry.get("relationMentions", [])):
-            em1, em2 = rm["em1Text"], rm["em2Text"]
+            em1, em2 = rm["em1Text"].strip(), rm["em2Text"].strip()
+
             messages = engine.build_prompt(entry["sentText"], em1, em2)
             all_prompts.append(messages)
-
             choices = get_guided_choices(em1, em2)
             all_choices.append(choices)
             all_choice_maps.append({
-                t.format(s=em1, o=em2): k
+                t.format(s=em1, o=em2).strip(): k
                 for k, t in LABEL_TEMPLATES.items()
             })
 
@@ -132,6 +132,7 @@ if __name__ == '__main__':
     en_to_lang = load_label_map(args.lang,invert=False)
 
     for (sent_idx, mention_idx, em1, em2), raw_text, choice_map in zip(prompt_map, raw_outputs, all_choice_maps):
+        
         en_label = choice_map.get(raw_text.strip(), "NA")
         en_label = postprocess_label(en_label, em1, em2)
 
