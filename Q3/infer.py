@@ -79,9 +79,7 @@ if __name__ == '__main__':
     if not os.path.exists(args.test_file):
         raise FileNotFoundError(f"Test file not found: {args.test_file}")
 
-    # Label map: english ontology → target lang label
-    en_to_lang = load_label_map(args.lang)
-
+    
     # Build demo engine
     engine = DemoEngine(
         lang=args.lang,
@@ -130,6 +128,9 @@ if __name__ == '__main__':
 
     # Map predictions — direct lookup, no fuzzy matching needed
     predictions = {}
+    # Label map: english ontology → target lang label
+    en_to_lang = load_label_map(args.lang,invert=False)
+
     for (sent_idx, mention_idx, em1, em2), raw_text, choice_map in zip(prompt_map, raw_outputs, all_choice_maps):
         en_label = choice_map.get(raw_text.strip(), "NA")
         en_label = postprocess_label(en_label, em1, em2)
