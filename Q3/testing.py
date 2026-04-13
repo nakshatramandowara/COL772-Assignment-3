@@ -60,6 +60,11 @@ TEST_EXAMPLES = [
         "em1": "Jason Rhoades",
         "em2": "Los Angeles",
         "label": "/people/deceased_person/place_of_death"},
+        {"sentence": "Mr. Jennings 's official ABC biography notes , for example , that as a foreign correspondent , he was '' in Berlin in the 1960 's when the Berlin Wall was going up , '' and there again , as an anchor , '' in the 1990 's when it came down . ",
+         "em1": "Berlin",
+         "em2": "Berlin Wall",
+         "label": "/location/location/contains"
+        }
 ]
 
 
