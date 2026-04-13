@@ -40,7 +40,7 @@ def load_jsonl2(path):
 def strip_accents(s):
     return "".join(c for c in unicodedata.normalize("NFKD", s) if not unicodedata.combining(c))
 
-def add_entity_markers(data_point, index,e1_markers=[], e2_markers=[],suffix=None):
+def add_entity_markers(data_point, index,e1_markers=None, e2_markers=None,suffix=None):
     text = data_point["sentText"]
     e1 = data_point["relationMentions"][index]["em1Text"]
     e2 = data_point["relationMentions"][index]["em2Text"]
@@ -72,7 +72,7 @@ def split_data(data, val_ratio=0.2, seed=42):
 def load_label_map(lang):
     if lang == "en":
         return {}
-    label_map = json.load(open(f"sft_dataset/{lang}_map.json", encoding="utf-8"))
+    label_map = json.load(open(f"../sft_dataset/{lang}_map.json", encoding="utf-8"))
     label_map = {v: k for k, v in label_map.items()}
     if lang == "kn":  # fix known typo in provided map
         label_map["/ಸ್ಥಳ/ದೇಶ/ರಾಜಧಾನ"] = "/location/country/capital"

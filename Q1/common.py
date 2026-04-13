@@ -72,7 +72,7 @@ def split_data(data, val_ratio=0.2, seed=42):
 def load_label_map(lang):
     if lang == "en":
         return {}
-    label_map = json.load(open(f"sft_dataset/{lang}_map.json", encoding="utf-8"))
+    label_map = json.load(open(f"../sft_dataset/{lang}_map.json", encoding="utf-8"))
     label_map = {v: k for k, v in label_map.items()}
     if lang == "kn":  # fix known typo in provided map
         label_map["/ಸ್ಥಳ/ದೇಶ/ರಾಜಧಾನ"] = "/location/country/capital"
