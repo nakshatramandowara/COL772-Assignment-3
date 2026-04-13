@@ -44,6 +44,9 @@ COUNTRIES = {
 def postprocess_label(en_label, em1, em2):
     """Fix nation-specific labels when subject/object isn't a country."""
     # nation containing → location containing if subject isn't a country
+    if "em2" in COUNTRIES and en_label == "business/person/company" and em1 not in COUNTRIES:
+        print("Swap")
+        return "/people/person/nationality"
     if en_label == "/location/country/administrative_divisions" and em1 not in COUNTRIES:
         print("Swap")
         return "/location/location/contains"
@@ -122,9 +125,9 @@ LANG_TRAIN_FILES = {
 #- "[SUB] is a neighborhood of [OBJ]"
 LABEL_DESC_BLOCK = """Location relations:
 - "[SUB] is a location containing [OBJ]"
+- "[SUB] is a location contained in [OBJ]"
 - "[SUB] is a nation whose capital is [OBJ]" ([SUB] must be a nation)
 - "[SUB] is a nation containing [OBJ]" ([SUB] must be a nation)
-- "[SUB] is a location contained in [OBJ]"
 
 People relations:
 - "[SUB] is a person whose nationality is [OBJ]" ([OBJ] MUST be a nation/country)
