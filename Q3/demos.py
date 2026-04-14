@@ -38,7 +38,7 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 # = subject entity name, = object entity name
 LABEL_TEMPLATES = {
     "/location/location/contains":                        "is a location which contains",
-    "/location/country/capital":                          "is a location whose capital is",
+    "/location/country/capital":                          "is a nation whose capital is",
     # "/location/country/administrative_divisions":         "is a nation containing",
     "/location/administrative_division/country":          "is a location which lies within",
     # "/location/capital/country":                          "is a city and the capital of",
@@ -92,7 +92,8 @@ LANG_TRAIN_FILES = {
 LABEL_DESC_BLOCK = """Location relations:
 - "[SUB] is a location which contains [OBJ]"  (SUB is the larger region)
 - "[SUB] is a location which lies within [OBJ]"  (SUB is the smaller region)
-- "[SUB] is a location whose capital is [OBJ]" ([SUB] must be a nation)
+- "[SUB] is a nation whose capital is [OBJ]" ([SUB] must be a nation)
+
 
 People relations:
 - "[SUB] is a person whose nationality is [OBJ]" ([OBJ] MUST be a nation/country)
@@ -138,7 +139,8 @@ Example: Subject ="Modi", Object = "Gujarat" → "Modi is a person whose residen
 
 SPECIFICITY: When multiple relations could apply, choose the most specific one.
 Examples:-
-Subject="China", Object="Beijing" → "China is a location whose capital is Beijing" (capital is more specific than just containing)
+
+Subject="China", Object="Beijing" → "China is a nation whose capital is Beijing" (capital is more specific than just containing)
 Subject="New York City", Object="Manhattan" → "New York City is a location which contains Manhattan"
 Subject="Manhattan", Object="New York City" → "Manhattan is a location which lies within New York City"
 
