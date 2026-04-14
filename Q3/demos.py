@@ -15,8 +15,8 @@ def postprocess_label(en_label, em1, em2):
         print("Swap")
         return "/location/location/contains"
     # nationality → place_lived if object isn't a country
-    elif en_label == "/location/location/contains" and em1 in COUNTRIES:
-        return "/location/country/administrative_divisions"
+    # elif en_label == "/location/location/contains" and em1 in COUNTRIES:
+    #     return "/location/country/administrative_divisions"
     elif en_label == "/people/person/nationality" and em2 not in COUNTRIES:
         return "/people/person/place_lived"
     elif en_label == "/location/administrative_division/country" and em2 not in COUNTRIES:
