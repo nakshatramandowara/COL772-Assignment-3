@@ -37,10 +37,10 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 # ─── Label Templates (ontology → grounded format string) ───
 # = subject entity name, = object entity name
 LABEL_TEMPLATES = {
-    "/location/location/contains":                        "is a location which contains",
+    "/location/location/contains":                        "is a location which is bigger than",
     "/location/country/capital":                          "is a nation whose capital is",
-    "/location/country/administrative_divisions":         "is a nation which contains",
-    "/location/administrative_division/country":          "is a location which lies within",
+    "/location/country/administrative_divisions":         "is a nation which is bigger than",
+    "/location/administrative_division/country":          "is a location which is smaller than",
     # "/location/capital/country":                          "is a city and the capital of",
     # "/location/neighborhood/neighborhood_of":             "is a location contained in",
 
@@ -90,10 +90,10 @@ LANG_TRAIN_FILES = {
 # - "[SUB] is a nation containing [OBJ]" ([SUB] must be a nation)
 
 LABEL_DESC_BLOCK = """Location relations:
-- "[SUB] is a location which contains [OBJ]"  (SUB is the larger region)
-- "[SUB] is a location which lies within [OBJ]"  (SUB is the smaller region)
+- "[SUB] is a location which is bigger than [OBJ]"  (SUB is the larger region)
+- "[SUB] is a location which is smaller than [OBJ]"  (SUB is the smaller region)
 - "[SUB] is a nation whose capital is [OBJ]" ([SUB] must be a nation)
-- "[SUB] is a nation which contains [OBJ]" ([SUB] must be a nation)
+- "[SUB] is a nation which is bigger than [OBJ]" ([SUB] must be a nation)
 
 
 People relations:
@@ -142,15 +142,14 @@ SPECIFICITY: When multiple relations could apply, choose the most specific one.
 Examples:-
 
 Subject="China", Object="Beijing" → "China is a nation whose capital is Beijing" (capital is more specific than just containing)
-Subject="China", Object="Taiwan" → "China is a nation which contains Taiwan"
-Subject="New York City", Object="Manhattan" → "New York City is a location which contains Manhattan"
-Subject="Manhattan", Object="New York City" → "Manhattan is a location which lies within New York City"
+Subject="China", Object="Taiwan" → "China is a nation which is bigger than Taiwan"
+Subject="New York City", Object="Manhattan" → "New York City is a location which is bigger than Manhattan"
+Subject="Manhattan", Object="New York City" → "Manhattan is a location which is smaller than New York City"
 
 Example: Sentence: "John, a London resident for 20 years, suffered a fatal heart attack at his home."
 Subject="John", Object="London" → "John is a person whose death was in London" (residence is more specific than just containing)
-
 Example: Sentence: "The women 's bowling team from Sacred Heart University in Fairfield aims to prove it is the best in the nation at this week 's N.C.A.A. National Collegiate Bowling Championship in Orlando , Fla. .",
-Subject="Fairfield", Object="Sacred Heart University" → "Fairfield is a location which contains Sacred Heart University"
+Subject="Fairfield", Object="Sacred Heart University" → "Fairfield is a location which is bigger than Sacred Heart University"
 
 Output ONLY the relation with actual entity names, nothing else."""
 
