@@ -39,7 +39,7 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 LABEL_TEMPLATES = {
     "/location/location/contains":                        "is a location which is bigger than",
     "/location/country/capital":                          "is a nation whose capital is",
-    "/location/country/administrative_divisions":         "is a nation which is bigger than",
+    # "/location/country/administrative_divisions":         "is a nation which is bigger than",
     "/location/administrative_division/country":          "is a location which is smaller than",
     # "/location/capital/country":                          "is a city and the capital of",
     # "/location/neighborhood/neighborhood_of":             "is a location contained in",
@@ -89,13 +89,7 @@ LANG_TRAIN_FILES = {
 #- "[SUB] is a neighborhood of [OBJ]"
 # - "[SUB] is a nation containing [OBJ]" ([SUB] must be a nation)
 
-LABEL_DESC_BLOCK = """Location relations:
-- "[SUB] is a location which is bigger than [OBJ]"  (SUB is the larger region)
-- "[SUB] is a location which is smaller than [OBJ]"  (SUB is the smaller region)
-- "[SUB] is a nation whose capital is [OBJ]" ([SUB] must be a nation)
-- "[SUB] is a nation which is bigger than [OBJ]" ([SUB] must be a nation)
-
-
+LABEL_DESC_BLOCK = """
 People relations:
 - "[SUB] is a person whose nationality is [OBJ]" ([OBJ] MUST be a nation/country)
 - "[SUB] is a person whose residence was in [OBJ]"
@@ -123,8 +117,15 @@ Sports relations:
 Ethnicity relations:
 - "[SUB] is an ethnicity of person [OBJ]"
 - "[SUB] is an ethnicity found in [OBJ]"
-"""
 
+Location relations:
+- "[SUB] is a location which is bigger than [OBJ]"  (SUB is the larger region)
+- "[SUB] is a location which is smaller than [OBJ]"  (SUB is the smaller region)
+- "[SUB] is a nation whose capital is [OBJ]" ([SUB] must be a nation)
+
+
+"""
+# - "[SUB] is a nation which is bigger than [OBJ]" ([SUB] must be a nation)
 SYSTEM_PROMPT = f"""You are a highly precise relation extraction system.
 Given a sentence with two marked entities — [SUB]...[/SUB] for Subject and [OBJ]...[/OBJ] for Object — output the relation using the actual entity names.
 
@@ -142,7 +143,7 @@ SPECIFICITY: When multiple relations could apply, choose the most specific one.
 Examples:-
 
 Subject="China", Object="Beijing" → "China is a nation whose capital is Beijing" (capital is more specific than just containing)
-Subject="China", Object="Taiwan" → "China is a nation which is bigger than Taiwan"
+Subject="China", Object="Taiwan" → "China is a location which is bigger than Taiwan"
 Subject="New York City", Object="Manhattan" → "New York City is a location which is bigger than Manhattan"
 Subject="Manhattan", Object="New York City" → "Manhattan is a location which is smaller than New York City"
 
