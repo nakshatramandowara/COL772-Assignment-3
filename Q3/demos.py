@@ -322,7 +322,7 @@ class DemoEngine:
         # Group by relation label
         by_label = defaultdict(list)
         for demo in GOLDEN_EN_DEMOS:
-            by_label[demo['relation']].append(demo)
+            by_label[demo['label']].append(demo)
 
         # Sample one from each label, up to golden_demos total
         labels = list(by_label.keys())
