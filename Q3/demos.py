@@ -7,17 +7,19 @@ def postprocess_label(en_label, em1, em2):
     if em2 in COUNTRIES and en_label == "/business/person/company" and em1 not in COUNTRIES:
         print("Swap")
         return "/people/person/nationality"
-    if en_label == "/location/country/administrative_divisions" and em1 not in COUNTRIES:
+    elif en_label == "/location/country/administrative_divisions" and em1 not in COUNTRIES:
         print("Swap")
         return "/location/location/contains"
     # nation with capital → location containing if subject isn't a country
-    if en_label == "/location/country/capital" and em1 not in COUNTRIES:
+    elif en_label == "/location/country/capital" and em1 not in COUNTRIES:
         print("Swap")
         return "/location/location/contains"
     # nationality → place_lived if object isn't a country
-    if en_label == "/people/person/nationality" and em2 not in COUNTRIES:
+    elif en_label == "/location/location/contains" and em1 in COUNTRIES:
+        return "/location/country/administrative_divisions"
+    elif en_label == "/people/person/nationality" and em2 not in COUNTRIES:
         return "/people/person/place_lived"
-    if en_label == "/location/administrative_division/country" and em2 not in COUNTRIES:
+    elif en_label == "/location/administrative_division/country" and em2 not in COUNTRIES:
         return "/location/neighborhood/neighborhood_of"
     # if en_label == "/location/capital/country":
     #     return "/location/administrative_division/country"
@@ -35,10 +37,10 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 # ─── Label Templates (ontology → grounded format string) ───
 # = subject entity name, = object entity name
 LABEL_TEMPLATES = {
-    "/location/location/contains":                        "is a location containing",
-    "/location/country/capital":                          "is a nation whose capital is",
-    "/location/country/administrative_divisions":         "is a nation containing",
-    "/location/administrative_division/country":          "is a location lying within",
+    "/location/location/contains":                        "is a location which contains",
+    "/location/country/capital":                          "is a location whose capital is",
+    # "/location/country/administrative_divisions":         "is a nation containing",
+    "/location/administrative_division/country":          "is a location which lies within",
     # "/location/capital/country":                          "is a city and the capital of",
     # "/location/neighborhood/neighborhood_of":             "is a location contained in",
 
@@ -85,12 +87,12 @@ LANG_TRAIN_FILES = {
 
 # - "[SUB] is a city and the capital of [OBJ]" ([OBJ] must be a country)
 #- "[SUB] is a neighborhood of [OBJ]"
+# - "[SUB] is a nation containing [OBJ]" ([SUB] must be a nation)
+
 LABEL_DESC_BLOCK = """Location relations:
 - "[SUB] is a location containing [OBJ]"
-- "[SUB] is a nation containing [OBJ]" ([SUB] must be a nation)
 - "[SUB] is a location lying within [OBJ]"
-- "[SUB] is a nation whose capital is [OBJ]" ([SUB] must be a nation)
-
+- "[SUB] is a location whose capital is [OBJ]" ([SUB] must be a nation)
 
 People relations:
 - "[SUB] is a person whose nationality is [OBJ]" ([OBJ] MUST be a nation/country)
@@ -129,21 +131,21 @@ IMPORTANT: The relation is DIRECTIONAL — always from Subject to Object. Pay cl
 Below is the relation label handbook with descriptions and examples. Use it to guide your output.:
 {LABEL_DESC_BLOCK}
 In your output, replace [SUB] with the Subject's name and [OBJ] with the Object's name.
-Example: Subject="USA", Object="Texas" → "USA is a location containing Texas"
-Example: Subject="Texas", Object="USA" → "Texas is a location enclosed in USA"
+Example: Subject="USA", Object="Texas" → "USA is a location which contains Texas"
+Example: Subject="Texas", Object="USA" → "Texas is a location which lies within USA"
 Example: Subject ="Modi", Object = "India" → "Modi is a person with nationality India"
 Example: Subject ="Modi", Object = "Gujarat" → "Modi is a person who lived in Gujarat" 
 
 SPECIFICITY: When multiple relations could apply, choose the most specific one.
 
-Example: Subject="China", Object="Beijing" → "China is a nation whose capital is Beijing" (capital is more specific than just containing)
-Example" Subject ="Taiwan",Object="China" → "Taiwan is a location lying within China"
+Example: Subject="China", Object="Beijing" → "China is a location whose capital is Beijing" (capital is more specific than just containing)
+Example" Subject ="Taiwan",Object="China" → "Taiwan is a location which lies within China"
 
 Example: Sentence: "John, a London resident for 20 years, suffered a fatal heart attack at his home."
 Subject="John", Object="London" → "John is a person whose death was in London" (residence is more specific than just containing)
 
 Example: Sentence: "The women 's bowling team from Sacred Heart University in Fairfield aims to prove it is the best in the nation at this week 's N.C.A.A. National Collegiate Bowling Championship in Orlando , Fla. .",
-Subject="Fairfield", Object="Sacred Heart University" → "Fairfield is a location containing Sacred Heart University" )
+Subject="Fairfield", Object="Sacred Heart University" → "Fairfield is a location which contains Sacred Heart University"
 
 Output ONLY the relation with actual entity names, nothing else."""
 
