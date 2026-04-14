@@ -78,7 +78,7 @@ TEST_EXAMPLES = [
 
 # ─── Build prompt ───
 if __name__ == '__main__':
-    engine = DemoEngine(lang="en", data_dir="sft_dataset", num_demos=8, golden_demos=3)
+    engine = DemoEngine(lang="en", data_dir="sft_dataset", num_demos=9, golden_demos=4)
 
     all_messages = []
     all_choices = []
