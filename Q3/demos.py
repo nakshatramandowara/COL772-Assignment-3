@@ -38,7 +38,7 @@ LABEL_TEMPLATES = {
     "/location/location/contains":                        "is a location containing",
     "/location/country/capital":                          "is a nation whose capital is",
     "/location/country/administrative_divisions":         "is a nation containing",
-    "/location/administrative_division/country":          "is a location inside",
+    "/location/administrative_division/country":          "is a location enclosed in",
     # "/location/capital/country":                          "is a city and the capital of",
     # "/location/neighborhood/neighborhood_of":             "is a location contained in",
 
@@ -88,7 +88,7 @@ LANG_TRAIN_FILES = {
 LABEL_DESC_BLOCK = """Location relations:
 - "[SUB] is a location containing [OBJ]"
 - "[SUB] is a nation containing [OBJ]" ([SUB] must be a nation)
-- "[SUB] is a location inside [OBJ]"
+- "[SUB] is a location enclosed in [OBJ]"
 - "[SUB] is a nation whose capital is [OBJ]" ([SUB] must be a nation)
 
 
@@ -130,21 +130,17 @@ Below is the relation label handbook with descriptions and examples. Use it to g
 {LABEL_DESC_BLOCK}
 In your output, replace [SUB] with the Subject's name and [OBJ] with the Object's name.
 Example: Subject="USA", Object="Texas" → "USA is a location containing Texas"
-Example: Subject="Texas", Object="USA" → "Texas is a location inside USA"
+Example: Subject="Texas", Object="USA" → "Texas is a location enclosed in USA"
 Example: Subject ="Modi", Object = "India" → "Modi is a person with nationality India"
 Example: Subject ="Modi", Object = "Gujarat" → "Modi is a person who lived in Gujarat" 
 
 SPECIFICITY: When multiple relations could apply, choose the most specific one.
 
 Example: Subject="China", Object="Beijing" → "China is a nation whose capital is Beijing" (capital is more specific than just containing)
-Example" Subject ="Taiwan",Object="China" → "Taiwan is a location inside China"
+Example" Subject ="Taiwan",Object="China" → "Taiwan is a location enclosed in China"
 Example: Subject="John", Object="London"
 Sentence: "John, a London resident for 20 years, suffered a fatal heart attack at his home."
 Output: John is a person whose death was in London (Not residence because death is more specific than residence)
-
-Example: Subject="Beijing", Object="China"
-Sentence: "What China might do is a total wild card that we have put in Beijing's hands."
-Output: Beijing is a location inside China (The order is swapped compared to before)
 
 Output ONLY the relation with actual entity names, nothing else."""
 
