@@ -39,7 +39,7 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 LABEL_TEMPLATES = {
     "/location/location/contains":                        "is a location which contains",
     "/location/country/capital":                          "is a nation whose capital is",
-    # "/location/country/administrative_divisions":         "is a nation containing",
+    "/location/country/administrative_divisions":         "is a nation which contains",
     "/location/administrative_division/country":          "is a location which lies within",
     # "/location/capital/country":                          "is a city and the capital of",
     # "/location/neighborhood/neighborhood_of":             "is a location contained in",
@@ -93,6 +93,7 @@ LABEL_DESC_BLOCK = """Location relations:
 - "[SUB] is a location which contains [OBJ]"  (SUB is the larger region)
 - "[SUB] is a location which lies within [OBJ]"  (SUB is the smaller region)
 - "[SUB] is a nation whose capital is [OBJ]" ([SUB] must be a nation)
+- "[SUB] is a nation which contains [OBJ]" ([SUB] must be a nation)
 
 
 People relations:
