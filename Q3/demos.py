@@ -1,6 +1,6 @@
 
 from countries import COUNTRIES
-
+from collections import defaultdict
 def postprocess_label(en_label, em1, em2):
     """Fix nation-specific labels when subject/object isn't a country."""
     # nation containing → location containing if subject isn't a country
@@ -318,7 +318,17 @@ class DemoEngine:
 
     def build_prompt(self, sentence, em1, em2):
         retrieved = self.retrieve(sentence,em1,em2,k=self.num_demos - self.golden_demos)
-        golden = random.sample(GOLDEN_EN_DEMOS, min(self.golden_demos, len(GOLDEN_EN_DEMOS)))
+
+        # Group by relation label
+        by_label = defaultdict(list)
+        for demo in GOLDEN_EN_DEMOS:
+            by_label[demo['relation']].append(demo)
+
+        # Sample one from each label, up to golden_demos total
+        labels = list(by_label.keys())
+        random.shuffle(labels)
+        golden = [random.choice(by_label[l]) for l in labels[:self.golden_demos]]
+       
         all_demos = golden + retrieved#add best demos at end for better in-context learning
 
         messages = [{"role": "system", "content": SYSTEM_PROMPT}]
