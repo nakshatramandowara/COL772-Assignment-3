@@ -38,7 +38,7 @@ LABEL_TEMPLATES = {
     "/location/location/contains":                        "is a location containing",
     "/location/country/capital":                          "is a nation whose capital is",
     "/location/country/administrative_divisions":         "is a nation containing",
-    "/location/administrative_division/country":          "is a location enclosed in",
+    "/location/administrative_division/country":          "is a location lying within",
     # "/location/capital/country":                          "is a city and the capital of",
     # "/location/neighborhood/neighborhood_of":             "is a location contained in",
 
@@ -88,7 +88,7 @@ LANG_TRAIN_FILES = {
 LABEL_DESC_BLOCK = """Location relations:
 - "[SUB] is a location containing [OBJ]"
 - "[SUB] is a nation containing [OBJ]" ([SUB] must be a nation)
-- "[SUB] is a location enclosed in [OBJ]"
+- "[SUB] is a location lying within [OBJ]"
 - "[SUB] is a nation whose capital is [OBJ]" ([SUB] must be a nation)
 
 
@@ -137,10 +137,13 @@ Example: Subject ="Modi", Object = "Gujarat" → "Modi is a person who lived in 
 SPECIFICITY: When multiple relations could apply, choose the most specific one.
 
 Example: Subject="China", Object="Beijing" → "China is a nation whose capital is Beijing" (capital is more specific than just containing)
-Example" Subject ="Taiwan",Object="China" → "Taiwan is a location enclosed in China"
-Example: Subject="John", Object="London"
-Sentence: "John, a London resident for 20 years, suffered a fatal heart attack at his home."
-Output: John is a person whose death was in London (Not residence because death is more specific than residence)
+Example" Subject ="Taiwan",Object="China" → "Taiwan is a location lying within China"
+
+Example: Sentence: "John, a London resident for 20 years, suffered a fatal heart attack at his home."
+Subject="John", Object="London" → "John is a person whose death was in London" (residence is more specific than just containing)
+
+Example: Sentence: "The women 's bowling team from Sacred Heart University in Fairfield aims to prove it is the best in the nation at this week 's N.C.A.A. National Collegiate Bowling Championship in Orlando , Fla. .",
+Subject="Fairfield", Object="Sacred Heart University" → "Fairfield is a location containing Sacred Heart University" )
 
 Output ONLY the relation with actual entity names, nothing else."""
 
