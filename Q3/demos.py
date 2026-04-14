@@ -61,8 +61,8 @@ LABEL_TEMPLATES = {
     "/business/company/place_founded":                    "is a company based in",
     "/business/company/major_shareholders":               "is a company invested in by",
 
-    "/sports/sports_team_location/teams":                 "is a location hosting team",
-    "/sports/sports_team/location":                       "is a team playing in",
+    "/sports/sports_team_location/teams":                 "is a location which is sports team",
+    "/sports/sports_team/location":                       "is a sports team playing in",
     
     
     "/people/ethnicity/geographic_distribution":          "is an ethnicity found in",
@@ -112,7 +112,7 @@ Business relations:
 
 Sports relations:
 - "[SUB] is a team playing in [OBJ]"
-- "[SUB] is a location hosting team [OBJ]"
+- "[SUB] is a location which is sports team [OBJ]'s"
 
 Ethnicity relations:
 - "[SUB] is an ethnicity of person [OBJ]"
