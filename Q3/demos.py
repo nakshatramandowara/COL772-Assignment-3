@@ -90,8 +90,8 @@ LANG_TRAIN_FILES = {
 # - "[SUB] is a nation containing [OBJ]" ([SUB] must be a nation)
 
 LABEL_DESC_BLOCK = """Location relations:
-- "[SUB] is a location containing [OBJ]"
-- "[SUB] is a location lying within [OBJ]"
+- "[SUB] is a location which contains [OBJ]"  (SUB is the larger region)
+- "[SUB] is a location which lies within [OBJ]"  (SUB is the smaller region)
 - "[SUB] is a location whose capital is [OBJ]" ([SUB] must be a nation)
 
 People relations:
@@ -133,13 +133,14 @@ Below is the relation label handbook with descriptions and examples. Use it to g
 In your output, replace [SUB] with the Subject's name and [OBJ] with the Object's name.
 Example: Subject="USA", Object="Texas" → "USA is a location which contains Texas"
 Example: Subject="Texas", Object="USA" → "Texas is a location which lies within USA"
-Example: Subject ="Modi", Object = "India" → "Modi is a person with nationality India"
-Example: Subject ="Modi", Object = "Gujarat" → "Modi is a person who lived in Gujarat" 
+Example: Subject ="Modi", Object = "India" → "Modi is a person whose nationality is India"
+Example: Subject ="Modi", Object = "Gujarat" → "Modi is a person whose residence was in Gujarat"
 
 SPECIFICITY: When multiple relations could apply, choose the most specific one.
-
-Example: Subject="China", Object="Beijing" → "China is a location whose capital is Beijing" (capital is more specific than just containing)
-Example" Subject ="Taiwan",Object="China" → "Taiwan is a location which lies within China"
+Examples:-
+Subject="China", Object="Beijing" → "China is a location whose capital is Beijing" (capital is more specific than just containing)
+Subject="New York City", Object="Manhattan" → "New York City is a location which contains Manhattan"
+Subject="Manhattan", Object="New York City" → "Manhattan is a location which lies within New York City"
 
 Example: Sentence: "John, a London resident for 20 years, suffered a fatal heart attack at his home."
 Subject="John", Object="London" → "John is a person whose death was in London" (residence is more specific than just containing)
