@@ -142,6 +142,7 @@ SPECIFICITY: When multiple relations could apply, choose the most specific one.
 Examples:-
 
 Subject="China", Object="Beijing" → "China is a nation whose capital is Beijing" (capital is more specific than just containing)
+Subject="China", Object="Taiwan" → "China is a nation which contains Taiwan"
 Subject="New York City", Object="Manhattan" → "New York City is a location which contains Manhattan"
 Subject="Manhattan", Object="New York City" → "Manhattan is a location which lies within New York City"
 
