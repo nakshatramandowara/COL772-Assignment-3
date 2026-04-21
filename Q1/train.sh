@@ -1,4 +1,4 @@
 #!/bin/bash
 
-$1 = OUTPUT_DIR
+OUTPUT_DIR=$1
 python train.py --output_path $OUTPUT_DIR

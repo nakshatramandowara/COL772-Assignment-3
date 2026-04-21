@@ -15,12 +15,10 @@ def postprocess_label(en_label, em1, em2):
         print("Swap")
         return "/location/location/contains"
     # nationality → place_lived if object isn't a country
-    # elif en_label == "/location/location/contains" and em1 in COUNTRIES:
-    #     return "/location/country/administrative_divisions"
     elif en_label == "/people/person/nationality" and em2 not in COUNTRIES:
         return "/people/person/place_lived"
     elif en_label == "/location/administrative_division/country" and em2 not in COUNTRIES:
-        return "/location/neighborhood/neighborhood_of"
+       return "/location/neighborhood/neighborhood_of"
     # if en_label == "/location/capital/country":
     #     return "/location/administrative_division/country"
 
@@ -31,15 +29,87 @@ import os
 import random
 from common import load_jsonl2,load_label_map,add_entity_markers
 import numpy as np
-from sklearn.feature_extraction.text import TfidfVectorizer
+import math
+import re
+from collections import Counter
+
+class TfidfVectorizer:
+    def __init__(self, analyzer="word", ngram_range=(1, 1), max_features=None):
+        self.analyzer = analyzer
+        self.ngram_range = ngram_range
+        self.max_features = max_features
+        self.vocab = {}
+        self.idf = {}
+
+    def _tokenize(self, text):
+        text = text.lower()
+        if self.analyzer == "char_wb":
+            # Extract words, then pad with spaces to mimic sklearn's char_wb
+            words = re.findall(r'\w+', text)
+            tokens = []
+            min_n, max_n = self.ngram_range
+            for w in words:
+                padded = f" {w} "
+                for n in range(min_n, max_n + 1):
+                    for i in range(len(padded) - n + 1):
+                        tokens.append(padded[i:i+n])
+            return tokens
+        else:
+            return re.findall(r'\w+', text)
+
+    def fit_transform(self, documents):
+        doc_freq = Counter()
+        tokenized = [self._tokenize(doc) for doc in documents]
+        n_docs = len(documents)
+
+        # Calculate document frequencies
+        for tokens in tokenized:
+            unique = set(tokens)
+            for w in unique:
+                doc_freq[w] += 1
+
+        # Truncate to max_features if specified
+        if self.max_features is not None:
+            # Sort by frequency descending, then alphabetically to break ties
+            sorted_items = sorted(doc_freq.items(), key=lambda x: (-x[1], x[0]))[:self.max_features]
+            valid_words = {w for w, _ in sorted_items}
+        else:
+            valid_words = set(doc_freq.keys())
+
+        # Build vocabulary and IDF
+        self.vocab = {w: i for i, w in enumerate(sorted(valid_words))}
+        self.idf = {w: math.log((n_docs + 1) / (df + 1)) + 1 for w, df in doc_freq.items() if w in self.vocab}
+
+        return self._transform(tokenized)
+
+    def transform(self, documents):
+        return self._transform([self._tokenize(doc) for doc in documents])
+
+    def _transform(self, tokenized_docs):
+        vocab_size = len(self.vocab)
+        # Output directly to a NumPy array for fast matrix multiplication later
+        matrix = np.zeros((len(tokenized_docs), vocab_size), dtype=np.float32)
+        
+        for r, tokens in enumerate(tokenized_docs):
+            tf = Counter(tokens)
+            for w, count in tf.items():
+                if w in self.vocab:
+                    matrix[r, self.vocab[w]] = count * self.idf[w]
+            
+            # L2 normalization
+            norm = np.linalg.norm(matrix[r])
+            if norm > 0:
+                matrix[r] /= norm
+                
+        return matrix
 
 
 # ─── Label Templates (ontology → grounded format string) ───
-# = subject entity name, = object entity name
+
 LABEL_TEMPLATES = {
     "/location/location/contains":                        "is a location which is bigger than",
     "/location/country/capital":                          "is a nation whose capital is",
-    # "/location/country/administrative_divisions":         "is a nation which is bigger than",
+    "/location/country/administrative_divisions":         "is a nation which contains",
     "/location/administrative_division/country":          "is a location which is smaller than",
     # "/location/capital/country":                          "is a city and the capital of",
     # "/location/neighborhood/neighborhood_of":             "is a location contained in",
@@ -61,8 +131,8 @@ LABEL_TEMPLATES = {
     "/business/company/place_founded":                    "is a company based in",
     "/business/company/major_shareholders":               "is a company invested in by",
 
-    "/sports/sports_team_location/teams":                 "is a location which is sports team",
-    "/sports/sports_team/location":                       "is a sports team playing in",
+    "/sports/sports_team_location/teams":                 "is a location which is team",
+    "/sports/sports_team/location":                       "is a team playing in",
     
     
     "/people/ethnicity/geographic_distribution":          "is an ethnicity found in",
@@ -71,9 +141,8 @@ LABEL_TEMPLATES = {
 }
 SUFFIX_TO_LABEL = {v: k for k, v in LABEL_TEMPLATES.items()}
 
-
 # # Generic X/Y versions for the label handbook in system prompt
-# LABEL_MAP_XY = {k: v.format(s="X""Y") for k, v in LABEL_TEMPLATES.items()}
+# LABEL_MAP_XY = {k: v.format(s="X", o="Y") for k, v in LABEL_TEMPLATES.items()}
 # LABEL_MAP_XY_INV = {v: k for k, v in LABEL_MAP_XY.items()}
 
 # ─── Lang map files ───
@@ -87,8 +156,6 @@ LANG_TRAIN_FILES = {
 
 # - "[SUB] is a city and the capital of [OBJ]" ([OBJ] must be a country)
 #- "[SUB] is a neighborhood of [OBJ]"
-# - "[SUB] is a nation containing [OBJ]" ([SUB] must be a nation)
-
 LABEL_DESC_BLOCK = """
 People relations:
 - "[SUB] is a person whose nationality is [OBJ]" ([OBJ] MUST be a nation/country)
@@ -112,50 +179,80 @@ Business relations:
 
 Sports relations:
 - "[SUB] is a team playing in [OBJ]"
-- "[SUB] is a location which is sports team [OBJ]'s"
+- "[SUB] is a location which is team [OBJ]'s base"
 
 Ethnicity relations:
 - "[SUB] is an ethnicity of person [OBJ]"
 - "[SUB] is an ethnicity found in [OBJ]"
 
 Location relations:
-- "[SUB] is a location which is bigger than [OBJ]"  (SUB is the larger region)
-- "[SUB] is a location which is smaller than [OBJ]"  (SUB is the smaller region)
+- "[SUB] is a location which is bigger than [OBJ]" (SUB is the larger region)
+- "[SUB] is a location which is smaller than [OBJ]" (SUB is the smaller region)
 - "[SUB] is a nation whose capital is [OBJ]" ([SUB] must be a nation)
-
+- "[SUB] is a nation which contains [OBJ]" ([SUB] must be a nation)
 
 """
-# - "[SUB] is a nation which is bigger than [OBJ]" ([SUB] must be a nation)
-SYSTEM_PROMPT = f"""You are a highly precise relation extraction system.
-Given a sentence with two marked entities — [SUB]...[/SUB] for Subject and [OBJ]...[/OBJ] for Object — output the relation using the actual entity names.
 
-IMPORTANT: The relation is DIRECTIONAL — always from Subject to Object. Pay close attention to the markers.
+SYSTEM_PROMPT = f"""You are a highly precise relation extraction system. 
+Your task is to identify the relationship between a SUB and an OBJ in a given sentence, based STRICTLY on the provided label handbook.
 
-Below is the relation label handbook with descriptions and examples. Use it to guide your output.:
+<rules>
+1. The SUB is marked with [SUB]...[/SUB] and the OBJ with [OBJ]...[/OBJ].
+2. Output the final relation using the actual extracted entity names in place of the markers.
+3. SPECIFICITY: If multiple relations apply, choose the most specific one.
+4. DIRECTIONALITY: The relation must strictly flow from the SUB to the OBJ. Pay close attention to the markers.
+</rules>
+
+<label_handbook>
 {LABEL_DESC_BLOCK}
-In your output, replace [SUB] with the Subject's name and [OBJ] with the Object's name.
-Example: Subject="USA", Object="Texas" → "USA is a location which contains Texas"
-Example: Subject="Texas", Object="USA" → "Texas is a location which lies within USA"
-Example: Subject ="Modi", Object = "India" → "Modi is a person whose nationality is India"
-Example: Subject ="Modi", Object = "Gujarat" → "Modi is a person whose residence was in Gujarat"
+</label_handbook>
 
-SPECIFICITY: When multiple relations could apply, choose the most specific one.
-Examples:-
+In your output, replace [SUB] with the SUB's name and [OBJ] with the OBJ's name.
+Example: SUB="USA" → OBJ="Texas" → "USA is a location which is bigger than Texas"
+Example: SUB="Texas" → OBJ="USA" → "Texas is a location which is smaller than USA"
+Example: SUB="Modi" → OBJ="India" → "Modi is a person whose nationality is India"
+Example: SUB="Modi" → OBJ="Gujarat" → "Modi is a person whose residence was in Gujarat"
 
-Subject="China", Object="Beijing" → "China is a nation whose capital is Beijing" (capital is more specific than just containing)
-Subject="China", Object="Taiwan" → "China is a location which is bigger than Taiwan"
-Subject="New York City", Object="Manhattan" → "New York City is a location which is bigger than Manhattan"
-Subject="Manhattan", Object="New York City" → "Manhattan is a location which is smaller than New York City"
+<examples>
+Input: "The capital of [SUB]China[/SUB] is [OBJ]Beijing[/OBJ], a city rich in history."
+SUB="China" → OBJ="Beijing"
+Relation: China is a nation whose capital is Beijing
 
-Example: Sentence: "John, a London resident for 20 years, suffered a fatal heart attack at his home."
-Subject="John", Object="London" → "John is a person whose death was in London" (residence is more specific than just containing)
-Example: Sentence: "The women 's bowling team from Sacred Heart University in Fairfield aims to prove it is the best in the nation at this week 's N.C.A.A. National Collegiate Bowling Championship in Orlando , Fla. .",
-Subject="Fairfield", Object="Sacred Heart University" → "Fairfield is a location which is bigger than Sacred Heart University"
+Input: "The capital of [OBJ]China[/OBJ] is [SUB]Beijing[/SUB], a city rich in history."
+SUB="Beijing" → OBJ="China"
+Relation: Beijing is a location which is smaller than China
 
-Output ONLY the relation with actual entity names, nothing else."""
+Input: "[OBJ]Manhattan[/OBJ] is one of the five boroughs of [SUB]New York City[/SUB]."
+SUB="New York City" → OBJ="Manhattan"
+Relation: New York City is a location which is bigger than Manhattan
+
+Input: "[SUB]Manhattan[/SUB] is one of the five boroughs of [OBJ]New York City[/OBJ]."
+SUB="Manhattan" → OBJ="New York City"
+Relation: Manhattan is a location which is smaller than New York City
+
+Input: "The fans of [SUB]Real Madrid[/SUB] are cheering for Ronaldinho in the stadium in [OBJ]Madrid[/OBJ]."
+SUB="Real Madrid" → OBJ="Madrid"
+Relation: Real Madrid is a team playing in Madrid
+
+Input: "The fans of [OBJ]Real Madrid[/OBJ] are cheering for Ronaldinho in the stadium in [SUB]Madrid[/SUB]."
+SUB="Madrid" → OBJ="Real Madrid"
+Relation: Madrid is a location which is team Real Madrid's base
+
+Input: "[SUB]John[/SUB], a [OBJ]London[/OBJ] resident for 20 years, suffered a fatal heart attack at his home."
+SUB="John" → OBJ="London"
+Relation: John is a person whose death was in London
+
+Input: "The women's bowling team from [OBJ]Sacred Heart University[/OBJ] in [SUB]Fairfield[/SUB] aims to prove it is the best in the nation."
+SUB="Fairfield" → OBJ="Sacred Heart University"
+Relation: Fairfield is a location which is bigger than Sacred Heart University
+</examples>"""
 
 # ─── Golden demos ───
 GOLDEN_EN_DEMOS = [
+    {"sentence":"The Bobcats obtained the Cleveland Cavaliers ' pick , slotted at 13 , in a trade , so they combine their chances (177) with Cleveland 's (6) .",
+      "em1"  : "Cleveland Cavaliers",
+      "em2"  : "Cleveland",
+      "label" : "/sports/sports_team/location"},
     {"sentence": "Jason Rhoades, the Los Angeles sculptor who garnered international renown for his audacious , wildly diversified , morally provocative installations , died suddenly on Tuesday after being taken ill at his home .",
        "em1": "Jason Rhoades",
        "em2": "Los Angeles",
@@ -212,12 +309,8 @@ GOLDEN_EN_DEMOS = [
     },
     {
         "sentence": "It is through a branding event -- when Ms. Lipman interviews Eric E. Schmidt, the chief executive of Google , on June 15 -- that Conde Nast Portfolio will start the long , slow public buildup toward its debut .",
-        "em1": "Google", "em2": "Eric E. Schmidt",
+        "em1": "Eric E. Schmidt", "em2": "Google",
         "label": "/business/company_shareholder/major_shareholder_of",
-    },
-    {   "sentence": "Larry Page and Sergey Brin founded Google while they were Ph.D. students at Stanford.",
-        "em1": "Google", "em2": "Larry Page",
-        "label": "/business/company/founders",
     },
     {
         "sentence": "Williamsburg, once a quiet Brooklyn neighborhood, has become a hotspot for young professionals.",
@@ -225,6 +318,7 @@ GOLDEN_EN_DEMOS = [
         "label": "/location/administrative_division/country",
     },
 ]
+
 
 def _format_query(sentence, em1, em2):
     data_point = {"sentText": sentence, "relationMentions": [{"em1Text": em1, "em2Text": em2}]}
@@ -236,8 +330,12 @@ def _format_query(sentence, em1, em2):
 def _format_answer(ontology_label, em1, em2):
     """Grounded answer: actual entity names in the label."""
     template = LABEL_TEMPLATES.get(ontology_label)
+    if ontology_label=="/sports/sports_team_location/teams":
+        return f"""SUB: "{em1}" → OBJ: "{em2}"\nRelation:{em1} {template} {em2}'s home"""
     if template:
-        return f'Subject: "{em1}" → Object: "{em2}"\n{em1} {template} {em2}'
+        return f'SUB: "{em1}" → OBJ: "{em2}"\nRelation:{em1} {template} {em2}'
+    
+    # if ontology_label=="/sports/sports_team_location/teams":
     # Fallback for unknown labels
     return f'{em1} NA {em2}'
 
@@ -281,15 +379,16 @@ class DemoEngine:
         self.golden_demos = golden_demos
 
         self.demos = []
-
+        en_to_lang=load_label_map(lang,invert=False)
+        lang_to_en={v:k for k,v in en_to_lang.items()}
         # Lang-specific demos
         if lang in LANG_TRAIN_FILES:
             lang_path = os.path.join(data_dir, LANG_TRAIN_FILES[lang])
             if os.path.exists(lang_path):
                 lang_data = load_jsonl2(lang_path)
-                lmap=load_label_map(lang)
+                
 
-                self.demos.extend(_flatten_demos(lang_data, label_map=lmap))
+                self.demos.extend(_flatten_demos(lang_data, label_map=lang_to_en))
 
         # English fill
         en_path = os.path.join("..","en_sft_dataset", "train.jsonl")
@@ -300,7 +399,7 @@ class DemoEngine:
 
         # TF-IDF index on raw sentences (no markers — keeps index clean)
         self.sentences = [
-            f"{d['em1']} {d['em2']} {d['em1']} {d['em2']} {d['sentence']}"
+            f"{d['em1']} {d['em2']} {d['em1']} {d['em2']} {d['sentence']} {en_to_lang.get(d['en_label'],d['en_label'])}"
             for d in self.demos
 ]
         self.vectorizer = TfidfVectorizer(
@@ -311,7 +410,7 @@ class DemoEngine:
     def retrieve(self, query_sent, em1, em2, k=10, max_per_label=1):
         query=f"{em1} {em2} {em1} {em2} {query_sent}"
         q_vec = self.vectorizer.transform([query])
-        scores = (self.tfidf_matrix @ q_vec.T).toarray().ravel()
+        scores = (self.tfidf_matrix @ q_vec.T).ravel()
         top_idx = np.argsort(scores)[::-1]
 
         selected = []
@@ -328,7 +427,6 @@ class DemoEngine:
 
     def build_prompt(self, sentence, em1, em2):
         retrieved = self.retrieve(sentence,em1,em2,k=self.num_demos - self.golden_demos)
-
         # Group by relation label
         by_label = defaultdict(list)
         for demo in GOLDEN_EN_DEMOS:
@@ -338,7 +436,7 @@ class DemoEngine:
         labels = list(by_label.keys())
         random.shuffle(labels)
         golden = [random.choice(by_label[l]) for l in labels[:self.golden_demos]]
-       
+    
         all_demos = golden + retrieved#add best demos at end for better in-context learning
 
         messages = [{"role": "system", "content": SYSTEM_PROMPT}]
@@ -356,7 +454,7 @@ class DemoEngine:
             })
 
         messages.append({"role": "user", "content": _format_query(sentence, em1, em2)})  
-        messages.append({"role": "assistant", "content": f"'Subject: \"{em1}\" → Object: \"{em2}\"\n{em1} "})
+        messages.append({"role": "assistant", "content": f"'SUB: \"{em1}\" → OBJ: \"{em2}\"\nRelation:{em1} "})
        
         return messages
 

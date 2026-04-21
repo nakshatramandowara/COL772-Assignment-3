@@ -14,6 +14,10 @@ from common import add_entity_markers,load_jsonl2, load_label_map,split_data
 import time
 import json
 import random
+# Define the system prompt once
+system_prompt = (
+    "Extract the relationship from the @ entity to the # entity. Output ONLY the English label."
+)
 
 
 LABEL_TO_SHORT = {
@@ -21,7 +25,7 @@ LABEL_TO_SHORT = {
         "/location/country/capital":                          "COUNTRY_HAS_CAPITAL",
         "/location/administrative_division/country":          "REGION_IN_COUNTRY",
         "/location/country/administrative_divisions":         "COUNTRY_HAS_REGION",
-        "/location/neighborhood/neighborhood_of":             "NEIGHBORHOOD_IN_CITY",
+        "/location/neighborhood/neighborhood_of":             "NEIGHBORHOOD_OF_PLACE"
         "/people/person/nationality":                         "PERSON_CITIZEN_OF",
         "/people/person/place_lived":                         "PERSON_LIVED_IN",
         "/people/person/place_of_birth":                      "PERSON_BORN_IN",
@@ -39,7 +43,7 @@ LABEL_TO_SHORT = {
         "/business/company/major_shareholders":               "COMPANY_HAS_INVESTOR",
         "/business/company/advisors":                         "COMPANY_HAS_ADVISOR",
         "/business/company/industry":                         "COMPANY_IN_INDUSTRY",
-        "/sports/sports_team_location/teams":                 "CITY_HOSTS_TEAM",
+        "/sports/sports_team_location/teams":                 "PLACE_HOSTS_TEAM",
         "/sports/sports_team/location":                       "TEAM_PLAYS_IN",
     }
   
@@ -67,13 +71,13 @@ if __name__ == '__main__':
 
     # Per-language configs: (batch_size, max_length, train_path, map_path, val_ratio)
     LANG_CONFIG = {
-        "en":  {"bs": 10, "ml": 192, "train": "../en_sft_dataset/train.jsonl", "val": "en_sft_dataset/valid.jsonl", "map": None, "val_ratio": None},
-        "hi":  {"bs": 5, "ml": 448, "train": "../sft_dataset/hi_train.jsonl",   "val_ratio": 0.2},
-        "kn":  {"bs": 5,  "ml": 532, "train": "../sft_dataset/kn_train.jsonl",   "val_ratio": 0.2},
-        "or":  {"bs": 5,  "ml": 552, "train": "../sft_dataset/or_train.jsonl",  "val_ratio": 0.2},
-        "tcy": {"bs": 5,  "ml": 512, "train": "../sft_dataset/tcy_val.jsonl", "val_ratio": 0.2},
+        "en":  {"bs": 10, "ml": 292, "train": "../en_sft_dataset/train.jsonl", "val": "../en_sft_dataset/valid.jsonl", "map": None, "val_ratio": None},
+        "hi":  {"bs": 5, "ml": 548, "train": "../sft_dataset/hi_train.jsonl",   "val_ratio": 0.2},
+        "kn":  {"bs": 5,  "ml": 632, "train": "../sft_dataset/kn_train.jsonl",   "val_ratio": 0.2},
+        "or":  {"bs": 5,  "ml": 720, "train": "../sft_dataset/or_train.jsonl",  "val_ratio": 0.2},
+        "tcy": {"bs": 5,  "ml": 612, "train": "../sft_dataset/tcy_val.jsonl", "val_ratio": 0.2},
     }
-    
+
 
 
 def build_lora_targets(num_layers, start_layer, include_mlp=True):
@@ -132,19 +136,35 @@ class REGenDataset(Dataset):
     def __init__(self, raw_data, tokenizer, max_length, label_map=None, name=""):
         self.data = []
         skipped = 0
+        # Inside your REGenDataset __init__ loop:
         for dp in raw_data:
             for i, rm in enumerate(dp["relationMentions"]):
                 label = rm["label"]
+                em1=rm["em1Text"]
+                em2=rm["em2Text"]
                 if label_map:
                     label = label_map.get(label, label)
                 short_label = LABEL_TO_SHORT.get(label, "NA")
-                marked = add_entity_markers(dp, i,e1_markers=["@","@"], e2_markers=["#","#"])
-                prompt_ids = tokenizer.encode(f"Sentence: {marked}\nRelation:", add_special_tokens=False)
-                target_ids = tokenizer.encode(f" {short_label}", add_special_tokens=False) + [tokenizer.eos_token_id]
+                marked = add_entity_markers(dp, i, e1_markers=["@","@"], e2_markers=["#","#"])
+                
+                #  Build the prompt
+                chat_prompt = (
+                    f"{system_prompt}\nSentence: {marked}\nSubject: {em1} -> Object: {em2}\nRelation:")
+                
+                prompt_ids = tokenizer.encode(chat_prompt, add_special_tokens=False)
+                #hello copilot
+
+                # 3. Target is just the label plus the end-of-turn token
+                target_ids = tokenizer.encode(f"{short_label}", add_special_tokens=False)
+                
                 if len(prompt_ids) + len(target_ids) > max_length:
                     skipped += 1
                     continue
-                self.data.append({"input_ids": prompt_ids + target_ids, "labels": [-100] * len(prompt_ids) + target_ids})
+                    
+                self.data.append({
+                    "input_ids": prompt_ids + target_ids, 
+                    "labels": [-100] * len(prompt_ids) + target_ids
+                })
         print(f"  {name}: {len(self.data)} examples ({skipped} skipped)")
 
     def __len__(self):
@@ -161,12 +181,15 @@ class REGenDataset(Dataset):
 
 # ═══════════════════════════════════════════
 # PHASE 1: CLM pretraining on Oriya + Tulu
-# ═══════════════════════════════════════════
 if __name__ == '__main__':
     clm_adapter_path = os.path.join(args.output_path, "clm_adapter")
     tokenizer = AutoTokenizer.from_pretrained(model_name)
     tokenizer.pad_token = tokenizer.eos_token
     tokenizer.padding_side = "right"
+    # Subtracting the dummy @test@ #test# tokens to get the pure prompt overhead
+    overhead_tokens = len(tokenizer.encode(system_prompt)) 
+    print(overhead_tokens)
+    print(f"Total prompt overhead: {overhead_tokens} tokens")
     accelerator = Accelerator(mixed_precision="fp16", gradient_accumulation_steps=args.clm_accumulation_steps)
     if os.path.exists(clm_adapter_path):
         accelerator.print(f"\n{'='*50}\nPHASE 1: Loading existing CLM adapter from {clm_adapter_path}\n{'='*50}")
@@ -182,7 +205,7 @@ if __name__ == '__main__':
             ds = load_dataset("wikimedia/wikipedia", f"20231101.{lang}", split="train")
             if(len(ds)>5000):
                 print(f"  Original {lang} dataset size: {len(ds)} articles")
-                ds = ds.select(range(3000))
+                ds = ds.select(range(4000))
             all_ids = []
             for article in ds:
                 if len(article["text"]) > 100:
@@ -244,7 +267,7 @@ if __name__ == '__main__':
         torch.cuda.empty_cache()
 
 
-    # PHASE 2: RE generation fine-tuning
+    # RE generation fine-tuning
     accelerator.gradient_accumulation_steps = args.re_accumulation_steps
     accelerator.print(f"\n{'='*50}\nPHASE 2: RE Generation Fine-tuning\n{'='*50}")
 
@@ -253,12 +276,12 @@ if __name__ == '__main__':
         target_modules=build_lora_targets(28, 28 - args.re_lora_layers, include_mlp=True),
     )
     model = get_peft_model(model, re_lora_config)
-    model.gradient_checkpointing_enable()
+    # model.gradient_checkpointing_enable()
     if accelerator.is_main_process:
         model.print_trainable_parameters()
 
     # Load data + build datasets/loaders in one pass
-    accelerator.print("Loading RE data...")
+    accelerator.print("Loading RE data")
     collate_fn = make_collate_pad(tokenizer.eos_token_id)
     train_loaders, val_loaders = {}, {}
 
@@ -359,7 +382,16 @@ if __name__ == '__main__':
                 torch.tensor([vloss / max(count, 1)], device=accelerator.device)).mean().item()
         accelerator.print(f"  Val: {' | '.join(f'{k}={v:.4f}' for k, v in val_losses.items())}")
 
-        combined = sum(val_losses.values()) / len(val_losses)
+        val_weights = {
+            "en": 1.0,
+            "hi": 2.0,"kn": 2.4,
+            "or": 2.2,"tcy": 2.1}
+
+        # 2. Calculate the weighted average
+        weighted_loss_sum = sum(val_losses[lang] * val_weights.get(lang, 1.0) for lang in val_losses)
+        total_weight = sum(val_weights[lang] for lang in val_losses)
+        combined = weighted_loss_sum / total_weight
+
         if combined < best_val_loss:
             best_val_loss = combined
             if accelerator.is_main_process:

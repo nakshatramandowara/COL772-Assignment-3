@@ -3,40 +3,8 @@ import json
 import re
 from collections import defaultdict
 from sklearn.metrics import f1_score, classification_report
-def load_jsonl2(path):
-    with open(path, encoding="utf-8") as f:
-        content = f.read().strip()
-    try:
-        data = json.loads(content)
-        if isinstance(data, list):
-            return data
-        return [data]
-    except json.JSONDecodeError:
-        pass
-    results = []
-    for line in content.splitlines():
-        line = line.strip()
-        if line:
-            try:
-                results.append(json.loads(line))
-            except json.JSONDecodeError:
-                pass
-    if results:
-        return results
-    decoder = json.JSONDecoder()
-    idx = 0
-    results = []
-    while idx < len(content):
-        if content[idx] in ' \t\n\r':
-            idx += 1
-            continue
-        try:
-            obj, end_idx = decoder.raw_decode(content, idx)
-            results.append(obj)
-            idx = end_idx
-        except json.JSONDecodeError:
-            idx += 1
-    return results
+from Q1.common import load_jsonl2, load_label_map
+
 def normalize_entities(data):
     if "entities" in data:
         return data["entities"]
@@ -50,10 +18,8 @@ def normalize_entities(data):
             for r in data["relationMentions"]
         ]
     return []
-def load_label_map(path):
-    with open(path) as f:
-        return json.load(f)
-def evaluate_files(pred_file, ref_file, n_print=8, n_worst_examples=10, target_classes=None):
+    
+def evaluate_files(pred_file, ref_file, n_print=8, n_worst_examples=10, target_classes=None,map=None):
     all_true = []
     all_pred = []
     # Track full context for each (true, pred) pair so we can show
@@ -64,6 +30,13 @@ def evaluate_files(pred_file, ref_file, n_print=8, n_worst_examples=10, target_c
     try:
         pred_entries = load_jsonl2(pred_file)
         ref_entries = load_jsonl2(ref_file)[args.start:]
+        if(map):
+            label_map = json.load(open(map, "r",encoding="utf-8"))
+            label_map={v:k for k,v in label_map.items()}
+            for item in pred_entries:
+                for rm in item.get("relationMentions", []):
+                    rm["label"] = label_map.get(rm["label"], rm["label"])
+            
 
         for line_idx, (pred_data, ref_data) in enumerate(zip(pred_entries, ref_entries), 1):
             true_rels = normalize_entities(ref_data)
@@ -286,14 +259,14 @@ if __name__ == "__main__":
     )
     parser.add_argument("predictions", help="Path to predictions JSONL file")
     parser.add_argument("reference", help="Path to reference JSONL file")
-    parser.add_argument("--n-print", type=int, default=15,
+    parser.add_argument("--n-print", type=int, default=0,
                         help="Number of sentences to print in detail (default: 15)")
     parser.add_argument("--n-worst-examples", type=int, default=10,
                         help="Number of examples to show per selected class (default: 10)")
     parser.add_argument("--class", dest="classes", action="append", default=None,
                         help="Full label of a class to analyze. Repeat for multiple classes.")
     parser.add_argument("--start", type=int, default=0)
-
+    parser.add_argument("--map", type=str, default=None, help="Optional label map JSON file to unify labels before evaluation")
     args = parser.parse_args()
 
     evaluate_files(
@@ -302,4 +275,5 @@ if __name__ == "__main__":
         args.n_print,
         args.n_worst_examples,
         target_classes=args.classes,
+        map=args.map
     )

@@ -1,0 +1,98 @@
+# COL772 Assignment 3: Cross-Lingual Relation Extraction
+
+## Honor Code
+
+Even though I have taken help from the following students and LLMs in terms of discussing ideas and coding practices, all my code is written by me.
+
+LLMs used: Claude (Anthropic) - for debugging and conceptual discussion
+                Gemini (Google) - for debugging
+
+**Students:** None
+
+---
+
+Task 1: Relation Extraction with Classification Head
+
+Approach
+
+I used Qwen2.5-1.5B with LoRA adapters attached to the last 16 transformer layers, targeting only the query and value projections (`q_proj`, `v_proj`).
+ A linear classification head takes pooled hidden states and outputs logits over the 24 relation classes.
+ I tried various approaches here like for example targeting more or less layers, using a MLP instead of just a linear head and also lora to not just the attention matrices but also the feedforward matrices but none really seemed to improve things too much. Also these risk overfitting especially on cross lingual examples since the data for them is so limited each example is seen many times for them.
+
+Entities are wrapped with special tokens: `[EM1]...[/EM1]` for the first entity and `[EM2]...[/EM2]` for the second. A sentinel `<end_of_text>` token is appended. All five tokens are added to the tokenizer with learned embeddings trained alongside LoRA.
+
+Hidden State Pooling
+
+The classifier pools hidden states at two positions: the closing entity marker `[/EM2]` and the `<end_of_text>` token. These are concatenated and fed to the classification head. I tried using '[\EM1]' also in the last linear layer but that didn't seem to affect performance. Just using the "<end_of_text>" token without EM2 hurt performance. Also I did not use multi-layer pooling.
+
+Handling Multiple Entity Pairs
+
+Each (sentence, entity pair) is treated as an independent training example. The same sentence may appear multiple times with different entity pairs marked.
+
+LoRA Configuration
+
+After experimenting with 8 vs 14 layers, I found that 14 layers (`lora16` config) provided better capacity for multilingual transfer. LoRA rank was set to 16 with alpha 32.
+
+Class Imbalance
+
+The "contains" class dominates at ~48% of the data. Weighting techniques were too aggressive, so I used 0.1 label smoothing.
+
+Learning Rates
+
+Separate learning rates for different parameter groups helped stability:
+- LoRA adapters: 1e-4
+- New token embeddings: 5e-5
+- Classification head: 5e-4
+
+
+---
+
+Task 2: Relation Extraction via Autoregressive Generation
+
+Approach
+
+This task frames relation extraction as text generation. The model receives a marked sentence and generates the relation label as text. I used a two-phase LoRA training pipeline:
+
+**Phase 1 — CLM Pretraining:** I pretrain with a causal language modeling objective but only on Oriya and Tulu Wikipedia corpora. This teaches the model the scripts and vocabulary of the zero-shot evaluation languages. Oriya data is thrice Tulu so i truncated part of it rather than upsampling Tulu to save time.Both were intermixed
+during training to avoid catastrophic forgetting.Hindi and Kannada were skipped in the interest of time.
+
+**Phase 2 — RE Fine-tuning:** A fresh LoRA adapter is applied to the merged model, and I fine-tune on English RE data (formatted as generation targets) with upsampled Hindi/Kannada/Oriya/Tulu examples mixed in.
+
+I applied lora to all 28 layers (attention + feedforward) with rank 16 for pretraining as learning a new language is a more complex task where early layers also contribute.
+For Relation extraction fine tuning i only applied lora to last 14 layers based on the intuition from task 1.
+
+During inference to enforce labels i used constrained decoding.
+
+Task 3: In-Context Learning
+
+Approach
+
+Using Llama-3.1-8B-Instruct with vLLM for fast inference, we do ICL with no gradient updates. The model receives a system prompt explaining the task, followed by retrieved demonstration examples, and generates the relation label.
+
+### Demo Selection
+
+I use TF-IDF with character n-grams (2–4) over the labeled training data and FAISS for fast similarity retrieval. For each test instance, I also prepend the label(in the original language) and entity name to the sentence to improve retrieval relevance.
+
+
+I used constrained decoding again through vLLM's GuidedDecoding to enforce the labels. This was much better than fuzzy matching or other such techniques.
+
+### Label Design
+
+The original labels (e.g., `/location/country/capital`) are verbose and directionally ambiguous. I mapped them to shorter, direction-aware labels that encode which entity plays which role. This makes the constrained decoding much more effective. The system prompt contains the label handbook and groups labels by semantic domain (person, location, business, sports) with directional examples.
+I also built a list of all countries in all 5 languages and preprocessed labels based on those, for eg if model predicted person/people/place_lived and entity 2 was
+a country, i automatically mapped it to nationality. If model predicted location/administrative_division/country and em2 was not a country i mapped it to
+location/neighborhood/neighborhood_of. This helped performance. Though the issue is that in indic languages countries can have different wordings. For example
+take "अमेरिका", "अमरीका".
+### Prompt Structure
+
+The system prompt describes the task and lists all valid labels grouped by domain. Demonstrations are formatted as user-assistant turns:
+- User: "Sentence: ... Entity A: ... Entity B: ..."
+- Assistant: label
+
+This was done to align with Llama's instruction-tuning..
+
+I use 4 golden demos and 5 retrieved faiss demos — a balance between providing enough context and staying within reasonable context lengths for Indic scripts (which tokenize less efficiently). Golden demos are needed for non english languages as the given data doesn't contain enough variety within it.
+
+---
+
+#

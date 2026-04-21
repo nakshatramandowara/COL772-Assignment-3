@@ -15,17 +15,34 @@ import time
 import random
 
 from common import load_jsonl2, load_label_map, split_data
+def build_epoch_schedule(en_loader, indic_loaders, group_spec):
+    en_total = len(en_loader)
+    schedule = []
+    idx = {"en": 0}
+    
+    while idx["en"] < en_total:
+        group = []
+        for lang, count in group_spec:
+            for _ in range(count):
+                if lang == "en" and idx["en"] >= en_total:
+                    break
+                group.append(lang)
+                if lang == "en":
+                    idx["en"] += 1
+        random.shuffle(group)
+        schedule.extend(group)
+        
+    return schedule
 
 if __name__ == '__main__':
     # ─── Config ───
     model_name = "Qwen/Qwen2.5-1.5B"
-
     parser = argparse.ArgumentParser()
-    parser.add_argument("--max_length", type=int, default=156)
+    parser.add_argument("--max_length", type=int, default=400)
     parser.add_argument("--hindi_max_length", type=int, default=400)
     parser.add_argument("--kannada_max_length", type=int, default=512)
-    parser.add_argument("--batch_size", type=int, default=15)
-    parser.add_argument("--num_epochs", type=int, default=5)
+    parser.add_argument("--batch_size", type=int, default=20)
+    parser.add_argument("--num_epochs", type=int, default=4)
     parser.add_argument("--label2id_path", type=str, default="label2id.json")
     parser.add_argument("--output_path", type=str, default="output_q1")
     parser.add_argument("--accumulation_steps", type=int, default=2)
@@ -81,10 +98,10 @@ if __name__ == '__main__':
     )
 
     #Load Data
-    train_data = load_jsonl2("en_sft_dataset/sft_dataset/train.jsonl")
-    val_data = load_jsonl2("en_sft_dataset/sft_dataset/valid.jsonl")
-    hindi_train_data = load_jsonl2("sft_dataset/hi_train.jsonl")
-    kannada_train_data = load_jsonl2("sft_dataset/kn_train.jsonl")
+    train_data = load_jsonl2("../en_sft_dataset/train.jsonl")
+    val_data = load_jsonl2("../en_sft_dataset/valid.jsonl")
+    hindi_train_data = load_jsonl2("../sft_dataset/hi_train.jsonl")
+    kannada_train_data = load_jsonl2("../sft_dataset/kn_train.jsonl")
 
     with open(args.label2id_path) as f:
         label2id = json.load(f)
@@ -103,11 +120,6 @@ if __name__ == '__main__':
     hindi_train_dataset = REDataset(hindi_train_data, tokenizer, label2id, max_length=args.hindi_max_length, label_map=hindi_label_map, name="hi_train")
     kannada_train_dataset = REDataset(kannada_train_data, tokenizer, label2id, max_length=args.kannada_max_length, label_map=kannada_label_map, name="kn_train")
 
-    # Mixed dataset (English + upsampled Indic)
-    mixed_train_dataset = REDataset(train_data, tokenizer, label2id, max_length=args.max_length, name="en_train_mixed")
-    mixed_train_dataset.data.extend(25 * hindi_train_dataset.data)
-    mixed_train_dataset.data.extend(25 * kannada_train_dataset.data)
-
     # Val datasets
     val_dataset = REDataset(val_data, tokenizer, label2id, max_length=args.max_length, name="en_val")
     hindi_val_dataset = REDataset(hindi_val_data, tokenizer, label2id, max_length=args.hindi_max_length, label_map=hindi_label_map, name="hi_val")
@@ -115,14 +127,20 @@ if __name__ == '__main__':
 
     accelerator.print(f"\n─── Data ───")
     accelerator.print(f"English train: {len(en_train_dataset)}")
-    accelerator.print(f"Mixed train: {len(mixed_train_dataset)} (en + 30x hi + 30x kn)")
     accelerator.print(f"Val: {len(val_dataset)} en, {len(hindi_val_dataset)} hi, {len(kannada_val_dataset)} kn")
     accelerator.print(f"Classes: {len(label2id)}")
-    accelerator.print(f"Strategy: epoch 1 = English only (fast), epoch 2+ = mixed")
 
     collator = DataCollatorWithPadding(tokenizer=tokenizer)
-    en_train_loader = DataLoader(en_train_dataset, batch_size=args.batch_size, shuffle=True, collate_fn=collator, num_workers=2, pin_memory=True)
-    mixed_train_loader = DataLoader(mixed_train_dataset, batch_size=args.batch_size, shuffle=True, collate_fn=collator, num_workers=2, pin_memory=True)
+    # 1. Define your desired batch ratio
+    group_spec = [("en", 15), ("hi", 2), ("kn", 2)] 
+ #batch size ratio is also different
+    # 2. Setup individual dataloaders
+    train_loaders = {
+        "en": DataLoader(en_train_dataset, batch_size=args.batch_size, shuffle=True, collate_fn=collator, num_workers=2, pin_memory=True),
+        "hi": DataLoader(hindi_train_dataset, batch_size=args.batch_size//3, shuffle=True, collate_fn=collator, num_workers=2, pin_memory=True),
+        "kn": DataLoader(kannada_train_dataset, batch_size=args.batch_size//4, shuffle=True, collate_fn=collator, num_workers=2, pin_memory=True)
+    }
+  
     val_loader = DataLoader(val_dataset, batch_size=args.batch_size, shuffle=False, collate_fn=collator, num_workers=2, pin_memory=True)
     hindi_val_loader = DataLoader(hindi_val_dataset, batch_size=args.batch_size, shuffle=False, collate_fn=collator, num_workers=2, pin_memory=True)
     kannada_val_loader = DataLoader(kannada_val_dataset, batch_size=args.batch_size, shuffle=False, collate_fn=collator, num_workers=2, pin_memory=True)
@@ -140,14 +158,24 @@ if __name__ == '__main__':
         {"params": clf.new_embeds.parameters(), "lr": args.embed_lr},
         {"params": clf.classifier.parameters(), "lr": args.cls_lr},
     ], weight_decay=0.01, eps=1e-6)
-
-    total_steps = (len(en_train_loader) + (args.num_epochs - 1) * len(mixed_train_loader)) // args.accumulation_steps
+    # Calculate batches per epoch based on the group spec
+    indic_loaders = {k: v for k, v in train_loaders.items() if k != "en"}
+    sample_schedule = build_epoch_schedule(train_loaders["en"], indic_loaders, group_spec)
+    batches_per_epoch = len(sample_schedule)
+    
+    # Calculate total steps (ALL epochs are now mixed)
+    total_steps = (args.num_epochs * batches_per_epoch) // args.accumulation_steps
     scheduler = CosineAnnealingLR(optimizer, T_max=total_steps, eta_min=1e-5)
 
-    clf, optimizer, en_train_loader, mixed_train_loader, val_loader, hindi_val_loader, kannada_val_loader, scheduler = accelerator.prepare(
-        clf, optimizer, en_train_loader, mixed_train_loader, val_loader, hindi_val_loader, kannada_val_loader, scheduler
+    # Prepare the model, optimizer, scheduler, and validation loaders normally
+    clf, optimizer, scheduler, val_loader, hindi_val_loader, kannada_val_loader = accelerator.prepare(
+        clf, optimizer, scheduler, val_loader, hindi_val_loader, kannada_val_loader
     )
-    clf = torch.compile(clf)
+    
+    # Prepare the training loaders dictionary
+    train_loaders = {lang: accelerator.prepare(ldr) for lang, ldr in train_loaders.items()}
+
+    # clf = torch.compile(clf)
 
    
     total_params = sum(p.numel() for p in clf.parameters())
@@ -162,8 +190,9 @@ if __name__ == '__main__':
     id2label = {v: k for k, v in label2id.items()}
 
 
+
 # ─── Train ───
-def run_epoch(clf, loader, optimizer, scheduler):
+def run_epoch(clf, train_loaders, schedule, optimizer, scheduler):
     clf.train()
     total_loss = 0
     correct = 0
@@ -171,12 +200,22 @@ def run_epoch(clf, loader, optimizer, scheduler):
     start_time = time.time()
     last_log_time = time.time()
 
-    for step, batch in enumerate(loader):
+    # Initialize iterators for all loaders
+    loader_iters = {lang: iter(ldr) for lang, ldr in train_loaders.items() if ldr is not None}
+
+    for step, lang in enumerate(schedule):
+        # Safely fetch the next batch, resetting the iterator if it runs out
+        try:
+            batch = next(loader_iters[lang])
+        except StopIteration:
+            loader_iters[lang] = iter(train_loaders[lang])
+            batch = next(loader_iters[lang])
+
         labels = batch.pop("labels")
 
         with accelerator.accumulate(clf):
             logits = clf(**batch)
-            loss = F.cross_entropy(logits, labels,label_smoothing=0.1)
+            loss = F.cross_entropy(logits, labels, label_smoothing=0.1)
             accelerator.backward(loss)
             if accelerator.sync_gradients:
                 accelerator.clip_grad_norm_(clf.parameters(), max_norm=1.0)
@@ -197,17 +236,16 @@ def run_epoch(clf, loader, optimizer, scheduler):
             lr = optimizer.param_groups[0]["lr"]
             elapsed = now - start_time
             sps = total / elapsed if elapsed > 0 else 0
-            accelerator.print(f"  Train step {step}/{len(loader)} — "
+            accelerator.print(f"  Train step {step}/{len(schedule)} [{lang}] — "
                               f"loss: {loss.item():.4f} — acc: {correct/total:.4f} — "
                               f"lr: {lr:.2e} — {sps:.0f} samples/s — "
                               f"last 100: {step_time:.1f}s")
 
     elapsed = time.time() - start_time
-    avg_loss = total_loss / len(loader)
+    avg_loss = total_loss / len(schedule)
     acc = correct / total
     accelerator.print(f"  Train done in {elapsed:.1f}s — avg loss: {avg_loss:.4f} — acc: {acc:.4f}")
     return avg_loss, acc
-
 
 # ─── Eval ───
 def run_eval(clf, loader, name="Val", verbose=False):
@@ -272,12 +310,12 @@ for epoch in range(args.num_epochs):
     accelerator.print(f"\nEpoch {epoch+1}/{args.num_epochs}")
     accelerator.print("-" * 50)
 
-    if epoch == 0:
-        accelerator.print("  [English only]")
-        train_loss, train_acc = run_epoch(clf, en_train_loader, optimizer, scheduler)
-    else:
-        accelerator.print("  [Mixed: en + hi + kn]")
-        train_loss, train_acc = run_epoch(clf, mixed_train_loader, optimizer, scheduler)
+    accelerator.print("  [Mixed: en + hi + kn]")
+    indic_loaders = {k: v for k, v in train_loaders.items() if k != "en"}
+    schedule = build_epoch_schedule(train_loaders["en"], indic_loaders, group_spec)
+    
+    # Pass the train_loaders dictionary and the mixed schedule
+    train_loss, train_acc = run_epoch(clf, train_loaders, schedule, optimizer, scheduler)
 
     is_last = (epoch == args.num_epochs - 1)
     with torch.no_grad():

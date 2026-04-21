@@ -5,11 +5,11 @@ from peft import PeftModel
 import torch
 import json
 import argparse
-from train import SHORT_TO_LABEL
+from train import SHORT_TO_LABEL,system_prompt
 from common import load_jsonl2, add_entity_markers, load_label_map
 
 
-# ─── Args ───
+# Args 
 parser = argparse.ArgumentParser()
 parser.add_argument("--lang", type=str, required=True, choices=["en", "hi", "kn", "or", "tcy"])
 parser.add_argument("--test_path", type=str, required=True)
@@ -17,11 +17,11 @@ parser.add_argument("--output_dir", type=str, default="output")
 parser.add_argument("--batch_size", type=int, default=32)
 # parser.add_argument("--map_path", type=str, default=None)
 args = parser.parse_args()
-LANG_LABEL_MAP=load_label_map(args.lang) 
+LANG_LABEL_MAP=load_label_map(args.lang, invert=False)
 model_name = "Qwen/Qwen2.5-1.5B"
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
-# ─── Load model ───
+# Load model
 tokenizer = AutoTokenizer.from_pretrained(f"{args.output_dir}/tokenizer")
 tokenizer.pad_token = tokenizer.eos_token
 tokenizer.padding_side = "left"
@@ -76,22 +76,28 @@ def short_to_output_label(short_label):
 test_data = load_jsonl2(args.test_path)
 print(f"Loaded {len(test_data)} test sentences for lang={args.lang}")
 
-# ─── Flatten into prompts ───
+
+#create prompts
 prompts = []
 for si, dp in enumerate(test_data):
     for ri in range(len(dp["relationMentions"])):
+        em1=ri["em1Text"]
+        em2=ri["em2Text"]
         marked = add_entity_markers(dp, ri, e1_markers=["@","@"], e2_markers=["#", "#"])
-        prompt = f"Sentence: {marked}\nRelation:"
-        prompts.append((si, ri, prompt))
+        chat_prompt = (f"{system_prompt}\nSentence: {marked}\nSubject: {em1} -> Object: {em2}\nRelation:")
+        prompts.append((si, ri, chat_prompt))
 
 print(f"Total prompts: {len(prompts)}")
 
-# ─── Batched inference with constrained decoding ───
+
+
+# Batched inference with constrained decoding ───
 for batch_start in range(0, len(prompts), args.batch_size):
     batch = prompts[batch_start:batch_start + args.batch_size]
     texts = [p[2] for p in batch]
 
-    encodings = tokenizer(texts, return_tensors="pt", padding=True, truncation=True, max_length=512).to(device)
+    encodings = tokenizer(texts, return_tensors="pt", padding=True, truncation=True, add_special_tokens=False,
+                          max_length=1024).to(device)
 
     # # Track per-sample prompt length for walk
     # prompt_lengths = []

@@ -12,14 +12,14 @@ from peft import PeftModel
 from util import QwenClassifier
 
 
-MAX_LENGTHS = {"en": 156, "hi": 400, "kn": 512, "or": 512, "tcy": 512}
+MAX_LENGTHS = {"en": 400, "hi": 400, "kn": 512, "or": 512, "tcy": 512}
 def load_checkpoint(path, device, model_name="Qwen/Qwen2.5-1.5B"):
     tok = AutoTokenizer.from_pretrained(os.path.join(path, "tokenizer"),local_files_only=True)
     tok.pad_token = tok.eos_token
     tok.padding_side = "right"
     with open(os.path.join(path, "label2id.json")) as f:
         label2id = json.load(f)
-    base = AutoModel.from_pretrained(model_name, torch_dtype=torch.float16,local_files_only=False).to(device)
+    base = AutoModel.from_pretrained(model_name, torch_dtype=torch.float16).to(device)
     lora_model = PeftModel.from_pretrained(base, os.path.join(path, "lora_adapter"),local_files_only=True).to(device)
     head_ckpt = torch.load(os.path.join(path, "head.pt"), map_location=device)
     head_type = head_ckpt.get("head_type", "linear")
@@ -37,7 +37,7 @@ def load_checkpoint(path, device, model_name="Qwen/Qwen2.5-1.5B"):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--lang", type=str, choices=["en", "hi", "kn", "or", "tcy"])
-    parser.add_argument("--test_path", type=str, required=True)
+    parser.add_argument("--test_file", type=str, required=True)
     parser.add_argument("--output_dir", type=str, default="output/baseline/")
     parser.add_argument("--checkpoint", type=str, default=None)
     parser.add_argument("--batch_size", type=int, default=32)
@@ -53,7 +53,7 @@ if __name__ == "__main__":
     id2label = {v: k for k, v in label2id.items()}
     print(f"Model loaded. Classes: {len(label2id)}")
     # Label map: english → target language
-    en_to_lang = load_label_map(args.lang, invert=False) #will return {} for english, and en to lang map for other languages
+    en_to_lang = load_label_map(args.lang,invert=False) #will return {} for english, and the reverse map for other languages
 
     # Special token ids for position extraction
     em2_close_id = tokenizer.convert_tokens_to_ids("[/EM2]")

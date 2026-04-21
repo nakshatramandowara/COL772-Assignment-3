@@ -1,42 +1,38 @@
 from common import load_jsonl2, load_label_map
 import os
-os.environ["VLLM_ATTENTION_BACKEND"] = "TORCH_SDPA"
-# os.environ["VLLM_ATTENTION_BACKEND"] = "XFORMERS"
-import sys
-
-sys.modules["flashinfer"] = None
-sys.modules["flashinfer.decode"] = None
-sys.modules["flashinfer.prefill"] = None
-sys.modules["flashinfer.jit"] = None
-sys.modules["flashinfer.jit.core"] = None
-sys.modules["flashinfer.jit.cpp_ext"] = None
+# os.environ["VLLM_ATTENTION_BACKEND"] = "TORCH_SDPA"
+os.environ["VLLM_ATTENTION_BACKEND"] = "XFORMERS"
+# import sys
+from vllm import LLM, SamplingParams
+from vllm.model_executor.guided_decoding import GuidedDecodingRequest
+# sys.modules["flashinfer"] = None
+# sys.modules["flashinfer.decode"] = None
+# sys.modules["flashinfer.prefill"] = None
+# sys.modules["flashinfer.jit"] = None
+# sys.modules["flashinfer.jit.core"] = None
+# sys.modules["flashinfer.jit.cpp_ext"] = None
 
 import json
 import argparse
 import gc
+import re
 from tqdm import tqdm
 from common import load_jsonl2,load_label_map
 from demos import (
-    SUFFIX_TO_LABEL, DemoEngine, LABEL_TEMPLATES, get_guided_choices,postprocess_label
+    DemoEngine, LABEL_TEMPLATES,SUFFIX_TO_LABEL, get_guided_choices,postprocess_label
 )
 
-
-def run_vllm(all_prompts, model_name, tensor_parallel):
-    from vllm import LLM, SamplingParams
-    from vllm.sampling_params import StructuredOutputsParams
-
+def run_vllm(all_prompts, model_name, tensor_parallel=1):
     print("Loading model via vLLM...")
     llm = LLM(
         model=model_name,
         tensor_parallel_size=tensor_parallel,
         dtype="half",
-        max_model_len=2048,
-        gpu_memory_utilization=0.8,
-        enforce_eager=True,
+        max_model_len=8000,
+        enforce_eager=False,guided_decoding_backend="lm-format-enforcer"
     )
     tokenizer = llm.get_tokenizer()
 
-    choices= get_guided_choices()
     formatted_prompts = []
     for messages in tqdm(all_prompts, desc="Formatting prompts"):
         # Pop the partial assistant message before templating
@@ -46,14 +42,15 @@ def run_vllm(all_prompts, model_name, tensor_parallel):
         # Manually append the partial assistant prefix
         text += partial["content"]
         formatted_prompts.append(text)
-
     
+    #  sampling params with GuidedDecodingParams
     params=SamplingParams(temperature=0.0,
             max_tokens=50,
-            stop=["\n", "<|eot_id|>"],
-            structured_outputs=StructuredOutputsParams(choice=choices))
+            stop=["\n", "<|eot_id|>"],)
+    choices=get_guided_choices()
     print("Running inference...")
-    outputs = llm.generate(formatted_prompts, sampling_params=params)
+    outputs = llm.generate(formatted_prompts, sampling_params=params,
+                           guided_options_request={"guided_choice":choices})
     print("Inference complete.")
     return [o.outputs[0].text for o in outputs]
 
@@ -94,15 +91,15 @@ if __name__ == '__main__':
     # Build prompts, choices, and reverse maps
     print("Building prompts...")
     all_prompts = []
-    
+   
     prompt_map = []
+    
     for sent_idx, entry in enumerate(test_data):
         for mention_idx, rm in enumerate(entry.get("relationMentions", [])):
             em1, em2 = rm["em1Text"].strip(), rm["em2Text"].strip()
             messages = engine.build_prompt(entry["sentText"], em1, em2)
             all_prompts.append(messages)
             prompt_map.append((sent_idx, mention_idx, em1, em2))
-
     print(f"Total prompts: {len(all_prompts)}")
 
     # Free retrieval memory
@@ -125,6 +122,8 @@ if __name__ == '__main__':
             print(f"MISS sent={sent_idx} mention={mention_idx}")
             print(f"  raw_text={repr(raw_text)}")
             print(f"  em1={repr(em1)} em2={repr(em2)}")
+
+        # nation-specific logic
         en_label = postprocess_label(en_label, em1, em2)
 
         if args.lang == "en" or en_label == "NA":
