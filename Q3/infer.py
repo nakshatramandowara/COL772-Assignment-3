@@ -35,7 +35,7 @@ def run_vllm(all_prompts, model_name, tensor_parallel=1):
     tokenizer = llm.get_tokenizer()
     kn = "ದಕ್ಷಿಣ ಕೊರಿಯಾದ ರಾಜಧಾನಿ ಸಿಯೋಲ್ ಆಗಿದೆ"
     or_ = "ଦକ୍ଷିଣ କୋରିଆର ରାଜଧାନୀ ସିଓଲ ଅଟେ"
-    print(len(tok.encode(kn)), len(tok.encode(or_)))
+    print("lengths- ",len(tok.encode(kn)), len(tok.encode(or_)))
     formatted_prompts = []
     for messages in tqdm(all_prompts, desc="Formatting prompts"):
         # Pop the partial assistant message before templating
