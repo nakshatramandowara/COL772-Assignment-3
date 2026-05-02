@@ -71,13 +71,10 @@ def evaluate_files(pred_file, ref_file, n_print=8, n_worst_examples=10, target_c
             #                 pass
 
             # --- 3. Align and Score ---
-
-
-            pred_dict = defaultdict(list)
-            
-            for p in predicted_rels:
-                key = (p.get('em1', ''), p.get('em2', ''))
-                pred_dict[key].append(p.get('relation', ''))
+            pred_dict = {
+                (p.get('em1', ''), p.get('em2', '')): p.get('relation', '') 
+                for p in predicted_rels
+            }
 
             # Print header for this sentence if we're still in print range
             if printed < n_print and true_rels:
